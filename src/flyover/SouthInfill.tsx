@@ -500,8 +500,9 @@ const WestHMDoors: React.FC = () => {
         <HMDoor u={flip(HD.st41a.u)} y={HD.st41a.y} hinge={HD.st41a.hinge} core={GZ.K - HD.proud} />
       </OnWallW>
       <group position={[GX.g9, 0, WING_WEST.z9]} rotation={[0, -Math.atan2(WING_DIR[1], WING_DIR[0]), 0]}>
+        {/* in the 3D CMU (WING_WEST_BRICK): its frame flush with the block face */}
         <OnWallW>
-          <HMDoor u={flip([s(HD.d102a.u[0]), s(HD.d102a.u[1])])} y={HD.d102a.y} hinge={HD.d102a.hinge} core={-HD.proud} />
+          <HMDoor u={flip([s(HD.d102a.u[0]), s(HD.d102a.u[1])])} y={HD.d102a.y} hinge={HD.d102a.hinge} core={0} />
         </OnWallW>
       </group>
     </group>

@@ -7,7 +7,7 @@ import { SpeakeasyWall } from "./SpeakeasyWall";
 import { EastDoorBay, EAST_DOOR_BAY_CUT } from "./EastDoorBay";
 import { DRAWING_PROUD, MAIN_CORE_POCKETS, PRECAST_POCKETS, TOWER_POCKETS } from "./windowGeometry";
 import { Windows } from "./Windows";
-import { TubeGuard } from "./TubeGuard";
+import { splitAround, TubeGuard, type Rect } from "./TubeGuard";
 import { BrickFacades } from "./BrickFacades";
 import { WestConcrete } from "./WestConcrete";
 import { EntryVestibule } from "./EntryVestibule";
@@ -58,6 +58,7 @@ import {
   XZ,
   MAIN_ROOF_SLAB,
   ENTRY_INNER_CUT,
+  SW_DECK_STEPS,
 } from "./plan";
 
 // ---- Palette (matches tools/colorize.mjs) ----------------------------------
@@ -76,14 +77,29 @@ export const C = {
 };
 
 // Thin drawing-style outline on every solid
-const Outline: React.FC<{ geometry: THREE.BufferGeometry; color?: string }> = ({
+// omit: leave out edges (by their end points, in the geometry's own
+// coordinates), e.g. a seam where two solids meet flush
+export type EdgeOmit = (a: THREE.Vector3, b: THREE.Vector3) => boolean;
+const Outline: React.FC<{ geometry: THREE.BufferGeometry; color?: string; omit?: EdgeOmit }> = ({
   geometry,
   color = C.line,
+  omit,
 }) => {
-  const edges = useMemo(
-    () => new THREE.EdgesGeometry(geometry, 25),
-    [geometry],
-  );
+  const edges = useMemo(() => {
+    const e = new THREE.EdgesGeometry(geometry, 25);
+    if (!omit) return e;
+    const p = e.getAttribute("position");
+    const keep: number[] = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let i = 0; i < p.count; i += 2) {
+      a.fromBufferAttribute(p, i);
+      b.fromBufferAttribute(p, i + 1);
+      if (!omit(a, b)) keep.push(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3));
+    return g;
+  }, [geometry, omit]);
   return (
     <lineSegments geometry={edges}>
       <lineBasicMaterial color={color} />
@@ -91,14 +107,15 @@ const Outline: React.FC<{ geometry: THREE.BufferGeometry; color?: string }> = ({
   );
 };
 
-const Solid: React.FC<{
+export const Solid: React.FC<{
   geometry: THREE.BufferGeometry;
   color: string;
   position?: [number, number, number];
   rotation?: [number, number, number];
   lineColor?: string; // "none": no outline
   opacity?: number;
-}> = ({ geometry, color, position, rotation, lineColor, opacity }) => (
+  omitEdge?: EdgeOmit;
+}> = ({ geometry, color, position, rotation, lineColor, opacity, omitEdge }) => (
   <group position={position} rotation={rotation}>
     <mesh geometry={geometry}>
       <meshLambertMaterial
@@ -108,7 +125,7 @@ const Solid: React.FC<{
         side={THREE.DoubleSide}
       />
     </mesh>
-    {lineColor !== "none" && <Outline geometry={geometry} color={lineColor} />}
+    {lineColor !== "none" && <Outline geometry={geometry} color={lineColor} omit={omitEdge} />}
   </group>
 );
 
@@ -143,7 +160,8 @@ const Prism: React.FC<{
   color: string;
   lineColor?: string;
   holes?: XZ[][];
-}> = ({ poly, y0, y1, color, lineColor, holes }) => {
+  omitEdge?: EdgeOmit; // in the shape's coordinates: (x, -z, height above y0)
+}> = ({ poly, y0, y1, color, lineColor, holes, omitEdge }) => {
   const geo = useMemo(() => {
     // shape in (x, -z); extrude along +local z, then rotate -90deg about x so local z -> +y
     const s = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -159,6 +177,7 @@ const Prism: React.FC<{
       geometry={geo}
       color={color}
       lineColor={lineColor}
+      omitEdge={omitEdge}
       position={[0, y0, 0]}
       rotation={[-Math.PI / 2, 0, 0]}
     />
@@ -212,12 +231,20 @@ const GableVolume: React.FC<{ v: Volume }> = ({ v }) => {
   );
 };
 
-const Slab: React.FC<{ poly: XZ[]; y: number; t?: number; color: string }> = ({
+const Slab: React.FC<{ poly: XZ[]; y: number; t?: number; color: string; omitEdge?: EdgeOmit }> = ({
   poly,
   y,
   t = 1,
   color,
-}) => <Prism poly={poly} y0={y - t} y1={y} color={color} />;
+  omitEdge,
+}) => <Prism poly={poly} y0={y - t} y1={y} color={color} omitEdge={omitEdge} />;
+
+// the L1 deck's vertical corner edge where the deck steps (SW_DECK_STEPS)
+// meet it flush: a seam, not a corner (Collin 2026-11-29); WestRamp draws
+// the short real corner above the top tread
+const near = (u: number, v: number) => Math.abs(u - v) < 1e-3;
+const omitDeckStepsSeam: EdgeOmit = (a, b) =>
+  near(a.x, SW_DECK_STEPS.x0) && near(b.x, SW_DECK_STEPS.x0) && near(a.y, -SW_DECK_STEPS.z[0]) && near(b.y, -SW_DECK_STEPS.z[0]);
 
 // Welded-wire mesh infill, as drawn on the 402 elevations: one tile = 1 ft of
 // guard, two pickets per foot, a mid rail. Transparent between wires.
@@ -312,6 +339,23 @@ const SlatPanel: React.FC<{ len: number; h: number }> = ({ len, h }) => {
   );
 };
 
+// what a tube guard at walking level y stops short of: the south frame's
+// columns (both rows) that rise past it (it runs on over the ones stopping
+// under its deck, Collin 2026-11-29) and the main block's south face (its
+// piers stand PIER.proud out of grid 2)
+const guardStops = (y: number): Rect[] => [
+  ...FRAME.cols.filter((c) => c.top > y).flatMap((c) =>
+    FRAME.x.map((x): Rect => [
+      [x - FRAME.colSize / 2, x + FRAME.colSize / 2],
+      [c.z - FRAME.colSize / 2, c.z + FRAME.colSize / 2],
+    ]),
+  ),
+  [
+    [MAIN.x0 - PIER.proud, MAIN.x1],
+    [MAIN.z0 - PIER.proud, MAIN.z1 + PIER.proud], // the corner piers wrap the corners
+  ],
+];
+
 // Guardrail along a path. "panel" = black welded-mesh guard (axons, 402), "rail" = pipe rail,
 // "slats" = horizontal slat guard.
 export const Railing: React.FC<{
@@ -320,7 +364,8 @@ export const Railing: React.FC<{
   h?: number;
   kind?: "panel" | "rail" | "slats" | "tube";
 }> = ({ path, y, h = 3.5, kind = "panel" }) => {
-  const base = useMemo(() => path.map(([x, z]) => [x, y, z] as [number, number, number]), [path, y]);
+  // tube guards stop a post's clearance off the walls and piers they meet
+  const runs = useMemo(() => (kind === "tube" ? splitAround(path, guardStops(y)) : []), [path, kind, y]);
   const segs = useMemo(() => {
     const out: { cx: number; cz: number; len: number; rot: number }[] = [];
     for (let i = 0; i < path.length - 1; i++) {
@@ -336,7 +381,14 @@ export const Railing: React.FC<{
     }
     return out;
   }, [path]);
-  if (kind === "tube") return <TubeGuard base={base} h={h} />;
+  if (kind === "tube")
+    return (
+      <group>
+        {runs.map((r, i) => (
+          <TubeGuard key={i} base={r.map(([x, z]) => [x, y, z] as [number, number, number])} h={h} />
+        ))}
+      </group>
+    );
   return (
     <group>
       {segs.map((s, i) => (
@@ -485,7 +537,7 @@ const Frame: React.FC = () => {
           <BoxXYZ
             key={`${x}${c.z}`}
             x={[x - s, x + s]}
-            y={[0, c.top]}
+            y={[FRAME.bottom, c.top]}
             z={[c.z - s, c.z + s]}
             color={C.frame}
           />
@@ -495,20 +547,23 @@ const Frame: React.FC = () => {
         const [z0, z1] = d.z;
         // keep rails just inside the slab edge
         const e = 0.3;
-        const edges: Record<FrameEdge, XZ[]> = {
+        // one guard round the slab's railed edges (west, front, east in
+        // turn), so the corners share a post and miter (Collin 2026-11-29)
+        const corner: Record<FrameEdge, XZ[]> = {
+          west: [[dx1, z0 - s + e]],
           front: [
-            [dx0 + e, z0 - s],
-            [dx0 + e, z1 + s],
-          ],
-          west: [
-            [dx1, z0 - s + e],
             [dx0 + e, z0 - s + e],
-          ],
-          east: [
             [dx0 + e, z1 + s - e],
-            [dx1, z1 + s - e],
           ],
+          east: [[dx1, z1 + s - e]],
         };
+        const has = (r: FrameEdge) => d.rails.includes(r);
+        const path: XZ[] = [
+          ...(has("west") ? corner.west : []),
+          ...(has("west") || has("front") ? corner.front.slice(0, 1) : []),
+          ...(has("east") || has("front") ? corner.front.slice(1) : []),
+          ...(has("east") ? corner.east : []),
+        ];
         return (
           <group key={d.name}>
             <BoxXYZ
@@ -517,9 +572,9 @@ const Frame: React.FC = () => {
               z={[z0 - s, z1 + s]}
               color={C.frame}
             />
-            {d.rails.map((r) => (
-              <Railing key={r} path={edges[r]} y={d.y} />
-            ))}
+            {path.length > 1 && (has("front") || path.length > 2) ? (
+              <Railing path={path} y={d.y} kind="tube" />
+            ) : null}
           </group>
         );
       })}
@@ -529,9 +584,10 @@ const Frame: React.FC = () => {
       ))}
       {/* the corner bay's floor at door 205, and its guard past the building */}
       <BoxXYZ x={FRAME_L2_OPEN.floor.x} y={FRAME_L2_OPEN.floor.y} z={FRAME_L2_OPEN.floor.z} color={C.frame} />
-      <Railing path={FRAME_L2_OPEN.rail.path} y={FRAME_L2_OPEN.rail.y} h={FRAME_L2_OPEN.rail.h} />
+      {/* the frame's L2 guards: the tube slat guard too (Collin 2026-11-29) */}
+      <Railing path={FRAME_L2_OPEN.rail.path} y={FRAME_L2_OPEN.rail.y} h={FRAME_L2_OPEN.rail.h} kind="tube" />
       {FRAME_L2_OPEN.shortRails.paths.map((p, i) => (
-        <Railing key={i} path={p} y={FRAME_L2_OPEN.shortRails.y} h={FRAME_L2_OPEN.shortRails.h} />
+        <Railing key={i} path={p} y={FRAME_L2_OPEN.shortRails.y} h={FRAME_L2_OPEN.shortRails.h} kind="tube" />
       ))}
     </group>
   );
@@ -1269,7 +1325,13 @@ export const Massing: React.FC = () => (
       <group key={d.name}>
         {/* the Level 1 decks stand on the parking lot: solid down to 97'-1"
             (Collin 2026-11-29); the raised ones are 1'-2" slabs */}
-        <Slab poly={d.poly} y={d.y} t={d.y <= 0 ? d.y - FINISH_GRADE : 1.2} color={C.deck} />
+        <Slab
+          poly={d.poly}
+          y={d.y}
+          t={d.y <= 0 ? d.y - FINISH_GRADE : 1.2}
+          color={C.deck}
+          omitEdge={d.y <= 0 ? omitDeckStepsSeam : undefined}
+        />
         {d.rail ? <Railing path={d.rail} y={d.y} kind={d.y <= 0 ? "tube" : undefined} /> : null}
       </group>
     ))}
@@ -1358,6 +1420,8 @@ const WingRoofGuard: React.FC = () => (
       return (
         <group key={i}>
           {wall.slice(0, -1).map((a, j) => {
+            // the west wall's parapet is 3D brick (WingWestBrick)
+            if (i === 0 && j === 0) return null;
             const b = wall[j + 1];
             const len = Math.hypot(b[0] - a[0], b[1] - a[1]) + WING_ROOF.parapetT;
             return (
@@ -1376,7 +1440,7 @@ const WingRoofGuard: React.FC = () => (
             path={insetRun(run, WING_ROOF.guardIn)}
             y={WING_ROOF.y}
             h={WING_ROOF.guardTop - WING_ROOF.y}
-            kind="slats"
+            kind="tube" // the tube slat guard here too (Collin 2026-11-29)
           />
         </group>
       );

@@ -3,6 +3,15 @@ import * as THREE from "three";
 import {
   BRICK_FACADES,
   BrickFacade,
+  CMU_BLOCK,
+  FINISH_GRADE,
+  GX,
+  PIERS,
+  WEST_HM_DOORS,
+  WINDOWS,
+  WING_ROOF,
+  WING_WEST,
+  WING_WEST_BRICK,
   DECK_PARAPET,
   SOUTH_DECK,
   SOUTH_DECK_EDGE,
@@ -13,6 +22,7 @@ import { Box, TanBrickWall, TanBrickWallSpec, boxesGeometry, rngFrom, tanBrickSh
 import { DRAWING_PROUD, brickFacadeParts } from "./windowGeometry";
 import { BoxXYZ } from "./Massing";
 import { SouthInfill } from "./SouthInfill";
+import { concreteBumpTexture, concreteTexture } from "./concrete";
 
 // The 3D tan brick facades (BRICK_FACADES in plan.ts): the brick in place of
 // the drawing, open at every window, and the stone sills. The drawing behind
@@ -102,8 +112,108 @@ const DeckParapet: React.FC = () => {
   );
 };
 
+// The wing's west wall (WING_WEST_BRICK), built in the wall's own frame:
+// x = s, along the wall from grid 9; y up; z inward (outside is -z).
+const WW_DIR = (() => {
+  const dx = GX.g13 - GX.g9, dz = WING_WEST.z13 - WING_WEST.z9;
+  const l = Math.hypot(dx, dz);
+  return [dx / l, dz / l] as [number, number];
+})();
+const WW_LEN = Math.hypot(GX.g13 - GX.g9, WING_WEST.z13 - WING_WEST.z9);
+// an elevation coordinate u (= x) as s
+const wwS = (u: number) => (u - GX.g9) / WW_DIR[0];
+const wwSpan = (u: Range): Range => [wwS(u[0]), wwS(u[1])];
+// the inner face of the parapet (deck side): the old 6" parapet's, just
+// inside the wall line
+const PARAPET_IN = 0.02 + WING_ROOF.parapetT;
+export const WingWestBrick: React.FC = () => {
+  const W = WING_WEST_BRICK;
+  const [foundMap, foundBump] = useMemo(() => [concreteTexture("westBand"), concreteBumpTexture("westBand")], []);
+  const parts = useMemo(() => {
+    const capY0 = WING_ROOF.cap - W.cap;
+    // the columns on the wall, as s spans (to their tops)
+    const cols = PIERS.filter((p) => p.name.startsWith("wing west") || p.name === "wing NW corner").map((p) => {
+      const ss = p.poly.map(([x, z]) => (x - GX.g9) * WW_DIR[0] + (z - WING_WEST.z9) * WW_DIR[1]);
+      return { u: [Math.min(...ss), Math.max(...ss)] as Range, y: [FINISH_GRADE, p.top] as Range };
+    });
+    // the windows (WINDOWS on wall WW): their outlines, centered on u
+    const wins = WINDOWS.filter((w) => w.wall === "WW").map((w) => {
+      const c = wwS(w.u), h = w.w / 24;
+      return { u: [c - h, c + h] as Range, y: [w.y0, w.y0 + w.h / 12] as Range };
+    });
+    const cmu = { u: wwSpan(W.cmu.u), y: [W.bottom, W.cmu.top] as Range };
+    const door = { u: wwSpan(WEST_HM_DOORS.d102a.u), y: [FINISH_GRADE, WEST_HM_DOORS.d102a.y[1]] as Range };
+    const origin = { u: 0, y: 0 };
+    // outside: tan brick ground to the cap (over the columns above their
+    // tops), open at the columns, windows and the CMU; the bed reaches just
+    // past the parapet's middle
+    const outer: TanBrickWallSpec = {
+      plane: "z",
+      face: -DRAWING_PROUD,
+      out: -1,
+      u: [0, WW_LEN],
+      y: [W.bottom, capY0],
+      seed: W.seed,
+      holes: [...cols, ...wins, cmu],
+      bedDepth: TAN_BRICK.depth + 0.01,
+      origin,
+    };
+    const block: TanBrickWallSpec = {
+      plane: "z",
+      face: -DRAWING_PROUD,
+      out: -1,
+      u: cmu.u,
+      y: cmu.y,
+      seed: W.seed + 1,
+      holes: [door, ...wins],
+      bedDepth: CMU_BLOCK.depth + 0.01,
+      unit: CMU_BLOCK,
+      origin: { u: cmu.u[0], y: 0 },
+    };
+    // the parapet's deck side, roof to the cap
+    const inner: TanBrickWallSpec = {
+      plane: "z",
+      face: PARAPET_IN,
+      out: 1,
+      u: [0, WW_LEN],
+      y: [WING_ROOF.y, capY0],
+      seed: W.seed + 2,
+      bedDepth: PARAPET_IN + DRAWING_PROUD - TAN_BRICK.depth,
+      origin,
+    };
+    const cap = boxesGeometry(rowlockCap("z", [0, WW_LEN], [-DRAWING_PROUD, PARAPET_IN], [capY0, WING_ROOF.cap], W.seed + 3));
+    // the concrete under it to 100'-0", its face in the brick's plane (the
+    // columns stand in front of it): from where the drawings stopped, on
+    // the foundation band (Foundation.tsx) that runs on down to the ground
+    const DRAWN_GRADE = -1.2;
+    // its top held just under 100'-0": the ramp's top is there too, and the
+    // two in one plane flickered (Collin 2026-11-29)
+    const top = W.bottom - 0.01;
+    const fh = top - DRAWN_GRADE;
+    const found = new THREE.BoxGeometry(WW_LEN, fh, 1);
+    const uv = found.getAttribute("uv") as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * WW_LEN, uv.getY(i) * fh);
+    found.translate(WW_LEN / 2, (top + DRAWN_GRADE) / 2, -DRAWING_PROUD + 0.5);
+    return { specs: [outer, block, inner], cap, found };
+  }, [W]);
+  return (
+    <group position={[GX.g9, 0, WING_WEST.z9]} rotation={[0, -Math.atan2(WW_DIR[1], WW_DIR[0]), 0]}>
+      {parts.specs.map((s, i) => (
+        <TanBrickWall key={i} spec={s} />
+      ))}
+      <mesh geometry={parts.cap}>
+        <meshLambertMaterial vertexColors />
+      </mesh>
+      <mesh geometry={parts.found}>
+        <meshLambertMaterial map={foundMap} bumpMap={foundBump} bumpScale={3} />
+      </mesh>
+    </group>
+  );
+};
+
 export const BrickFacades: React.FC = () => (
   <group>
+    <WingWestBrick />
     {BRICK_FACADES.map((f) => (
       <Facade key={f.name} f={f} />
     ))}

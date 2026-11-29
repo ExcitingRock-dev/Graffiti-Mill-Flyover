@@ -340,12 +340,15 @@ export const SW_DECK_STEPS = {
 // 2026-11-29): 2" round tube top rail and posts, a 2" tube bottom rail 3"
 // above the concrete (open beneath), small horizontal steel slats between
 export const TUBE_GUARD = {
-  color: "#1c1b1a",
+  color: "#3e3c39", // lifted off black so the tubes' shading reads (Collin 2026-11-29)
   d: 2 / 12,
   h: 3.5, // top of the top rail above the walking surface
   bottom: 3 / 12, // least clear under the bottom rail (it rises to keep the slat gaps equal)
   slat: { h: 0.75 / 12, t: 0.25 / 12, gap: 3 / 12 }, // 3/4" bars, 3" clear (Collin 2026-11-29)
   postEvery: 6,
+  // where a guard returns to a wall or pier it stops with a post standing
+  // this clear of the face (Collin 2026-11-29)
+  wallGap: 1 / 12,
 };
 export const WEST_RAMP_RAIL = {
   xStart: 192.5, // a foot up the slope from the ramp's foot
@@ -364,8 +367,25 @@ export const WEST_HM_DOORS = {
   st41a: { u: [112.11, 115.9] as [number, number], y: [0, 7.11] as [number, number], hinge: "right" as const },
   d102a: { u: [126.37, 130.14] as [number, number], y: [0, 7.19] as [number, number], hinge: "right" as const },
   // they stand this far out from the drawing plane, so the leaf reads in
-  // front of the drawn door
+  // front of the drawn door (102A now sits in the 3D CMU, WING_WEST_BRICK:
+  // flush with its face)
   proud: 2.5 / 12,
+};
+// The wing's west wall (A401, grid 9 to 13) in 3D (Collin 2026-11-29): tan
+// brick between the columns from the ground to the roof, and on up as the
+// roof's brick parapet, brick on its deck side too (it shows through the
+// roof guard) under a rowlock cap; CMU around door 102A (measured on the
+// sheet: its block patch, squared off, 14 courses high); a new column at
+// grid 9, from the corner to W4's jamb (the sheet's light strip there).
+// Elevation coordinates u (= x), as the windows.
+export const WING_WEST_BRICK = {
+  seed: 141,
+  cmu: { u: [125.25, 133.7] as [number, number], top: 14 * (8 / 12) },
+  col9: { u: [GX.g9, 120.26] as [number, number] },
+  cap: 0.3, // rowlock course
+  // the brick and block stop at 100'-0"; below, the 3D concrete foundation
+  // (Collin 2026-11-29)
+  bottom: 0,
 };
 const unit = (a: XZ, b: XZ): XZ => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -496,6 +516,15 @@ export const PIERS: Pier[] = [
   ),
   // ---- wing NW corner (oblique west wall), grade to the brick band at 124'
   cornerPier("wing NW corner", [GX.g13, WING_WEST.z13], WING_W_IN, [0, 1], 1.5, FINISH_GRADE, WING_BAND),
+  // ---- wing west at grid 9 (WING_WEST_BRICK.col9)
+  wallPier(
+    "wing west grid 9",
+    [(WING_WEST_BRICK.col9.u[0] + WING_WEST_BRICK.col9.u[1]) / 2, wingWestZ((WING_WEST_BRICK.col9.u[0] + WING_WEST_BRICK.col9.u[1]) / 2)],
+    WING_W_OUT,
+    WING_WEST_BRICK.col9.u[1] - WING_WEST_BRICK.col9.u[0],
+    FINISH_GRADE,
+    WING_BAND,
+  ),
   // ---- wing west (A401): grids 10, 11, 12
   ...[GX.g10, GX.g11, GX.g12].map((x) =>
     wallPier(`wing west x ${x}`, [x, wingWestZ(x)], WING_W_OUT, 1.7, FINISH_GRADE, WING_BAND),
@@ -825,15 +854,20 @@ const FRAME_RING_Y = 29;
 // grid 2), clear of the 3D brick (Collin 2026-11-28); everything on it
 // (rails, RINGS) moves with it
 const FRAME_COL = 1.1;
+// the columns that stop at the L2 deck stop this far under its surface, so
+// their tops don't show on the deck (Collin 2026-11-29)
+const FRAME_COL_SINK = 1 / 12;
 const FRAME_L2_DECK_T = 2.2;
 const FRAME_BACK = GX.g2 - PIER.proud; // back face of the back columns / slabs
 const FRAME_SHIFT = FRAME_BACK - FRAME_COL / 2 - 15.5; // from the measured rows (< 0: south)
 export const FRAME = {
   x: [0.6 + FRAME_SHIFT, 15.5 + FRAME_SHIFT] as [number, number], // column rows (front, back)
   colSize: FRAME_COL,
+  // the columns run down past the deck to piers bottoming at 93'-0" (Collin 2026-11-29)
+  bottom: 93 - 100,
   cols: [
-    { z: -62, top: FRAME_L2_DECK_Y }, // grid K, up to the L2 deck
-    { z: -47, top: FRAME_L2_DECK_Y },
+    { z: -62, top: FRAME_L2_DECK_Y - FRAME_COL_SINK }, // grid K, up to (under) the L2 deck
+    { z: -47, top: FRAME_L2_DECK_Y - FRAME_COL_SINK },
     { z: -31, top: FRAME_RING_Y }, // ring platform west end
     { z: -16, top: FRAME_RING_Y },
     { z: -1, top: FRAME_RING_Y }, // just inside grid A
@@ -1558,6 +1592,11 @@ export const WINDOWS: WindowSpec[] = [
   // W1 down to 100'-0" (Collin 2026-11-29)
   { tag: "W1", wall: "WW", u: 150.175, y0: 0, w: 119.4, h: 86.6 + 2.4 * 12, cols: eq(3), rows: [60, 20], sys: "SF" },
   { tag: "NIS", wall: "WW", u: 174.415, y0: 13.73, w: 152.5, h: 92.8, cols: eq(3), rows: [62, 23.4], sys: "SF", nis: true },
+  // grid 12-13 (1/A401), in 3D now that the wall is 3D brick (Collin
+  // 2026-11-29); measured on the sheet: a storefront down to 100'-0" with a
+  // transom, and the small window above it (behind the stair's landing)
+  { tag: "SF-A", wall: "WW", u: 191.96, y0: 0, w: 122.8, h: 117.4, cols: eq(3), rows: [32.4, 84.9], sys: "SF" },
+  { tag: "W-A", wall: "WW", u: 192.96, y0: 11.89, w: 45.5, h: 87.1, cols: [1], rows: [1], sys: "SF" },
 
   // ---- true south, main face (sheet 200 left)
   { tag: "CW1", wall: "S", u: -15.975, y0: 54.5, w: 191, h: 151, cols: [48, 85, 48], rows: [56.5, 87], sys: "CW" },
@@ -1943,6 +1982,9 @@ export type DrawingErase = {
   repaint?: boolean;
 };
 export const DRAWING_ERASES: DrawingErase[] = [
+  // the wing's west wall, now 3D brick and CMU to the parapet cap
+  // (WING_WEST_BRICK; Collin 2026-11-29)
+  { name: "wing west wall", sheet: "west", u: [GX.g9, GX.g13], y: [GRADE, WING_ROOF.cap] },
   // the strip window the south sheet draws above the entry vestibule's roof,
   // where it lands on the stair tower's south side: not there (Collin 2026-11-27)
   { name: "tower south, above the vestibule roof", sheet: "south", u: [GZ.B + 0.05, 0.4], y: [9.5, 12.5] },

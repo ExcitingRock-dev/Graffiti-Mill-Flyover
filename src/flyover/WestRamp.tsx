@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import { concreteBumpTexture, concreteTexture } from "./concrete";
-import { BoxXYZ, C } from "./Massing";
+import { C, Solid } from "./Massing";
 import { TubeGuard } from "./TubeGuard";
 import { DRAWING_PROUD } from "./windowGeometry";
 import { FINISH_GRADE, GX, GZ, SW_DECK_STEPS, WEST_RAMP, WEST_RAMP_RAIL, WING_WEST, wingWestZ } from "./plan";
@@ -159,10 +159,22 @@ const RampRail: React.FC = () => {
 const DS = SW_DECK_STEPS;
 const DeckSteps: React.FC = () => {
   const r = -FINISH_GRADE / DS.risers;
-  const steps = Array.from({ length: DS.risers - 1 }, (_, i) => ({
-    x: [DS.x0 + i * DS.tread, DS.x0 + (i + 1) * DS.tread] as [number, number],
-    y: [FINISH_GRADE, -(i + 1) * r] as [number, number],
-  }));
+  // one solid stepped block (its side profile extruded across the width),
+  // so no seams show between the treads (Collin 2026-11-29)
+  const stepsGeo = useMemo(() => {
+    const s = new THREE.Shape();
+    s.moveTo(DS.x0, FINISH_GRADE);
+    for (let i = 0; i < DS.risers - 1; i++) {
+      s.lineTo(DS.x0 + i * DS.tread, -(i + 1) * r);
+      s.lineTo(DS.x0 + (i + 1) * DS.tread, -(i + 1) * r);
+    }
+    s.lineTo(DS.x0 + (DS.risers - 1) * DS.tread, FINISH_GRADE);
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: DS.z[1] - DS.z[0], bevelEnabled: false });
+  }, [r]);
+  // the steps' back edges against the deck's face (a flush seam)
+  const backSeam = (a: THREE.Vector3, b: THREE.Vector3) =>
+    Math.abs(a.x - DS.x0) < 1e-3 && Math.abs(b.x - DS.x0) < 1e-3 && Math.abs(a.y - b.y) > 1e-3;
   const z = DS.z[0]; // on the deck edge's line, like the deck guard
   const xBot = DS.x0 + (DS.risers - 1) * DS.tread; // the bottom riser
   const yBot = -(DS.risers - 1) * r; // the bottom tread
@@ -178,9 +190,14 @@ const DeckSteps: React.FC = () => {
   ];
   return (
     <group>
-      {steps.map((s, i) => (
-        <BoxXYZ key={i} x={s.x} y={s.y} z={DS.z} color={C.deck} />
-      ))}
+      <Solid geometry={stepsGeo} color={C.deck} position={[0, 0, DS.z[0]]} omitEdge={backSeam} />
+      {/* the deck's real corner, above the top tread (the seam below is left out) */}
+      <lineSegments>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[new Float32Array([DS.x0, -r, z, DS.x0, 0, z]), 3]} />
+        </bufferGeometry>
+        <lineBasicMaterial color={C.line} />
+      </lineSegments>
       <TubeGuard base={base} posts={[1, 2]} postFoot={[yLand - FINISH_GRADE, yLand - FINISH_GRADE]} />
     </group>
   );
