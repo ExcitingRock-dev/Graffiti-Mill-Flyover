@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import { CUTS, FACE_TONE, PANELS, PX_PER_FT, Panel } from "./geometry";
 import { Massing } from "./Massing";
+import { Foundation } from "./Foundation";
 import type { FacadeTextures } from "./useFacadeTextures";
 
 // outward direction (x, z) of each face: a panel is pushed proud along its wall
@@ -68,6 +69,12 @@ const FacadePanel: React.FC<{ panel: Panel; base: THREE.Texture }> = ({
         transparent
         alphaTest={0.5}
         side={THREE.DoubleSide}
+        // the 3D brick's face is in the drawing's plane: where the cleared
+        // drawing's edge blurs (filtering, mipmaps from a distance) the brick
+        // wins the tie instead of flickering with it
+        polygonOffset
+        polygonOffsetFactor={1}
+        polygonOffsetUnits={4}
         color={new THREE.Color(tone, tone, tone)}
       />
     </mesh>
@@ -79,6 +86,7 @@ export const Building: React.FC<{ textures: FacadeTextures }> = ({
 }) => (
   <group>
     <Massing />
+    <Foundation />
     {PANELS.map((p) => (
       <FacadePanel key={p.name} panel={p} base={textures[p.cut]} />
     ))}

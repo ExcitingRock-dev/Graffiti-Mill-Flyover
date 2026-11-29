@@ -28,6 +28,9 @@ import {
   ROUND_CW6,
   ROUND_W22,
   TOWER,
+  WEST_CONCRETE,
+  WEST_L1,
+  WEST_L1_SF,
   WINDOW_SETTINGS,
   WINDOW_SYSTEMS,
   WING_EAST,
@@ -80,6 +83,7 @@ export const WINDOW_WALLS: Record<WindowWall, WallDef> = {
   W: { at: (u) => [u, GZ.K], out: [0, -1], setting: "brick", face: DRAWING_PROUD, pocket: true, sheet: "west" },
   // the New Precast skin stands 0.1 proud of grid K (NEW_PRECAST.skin)
   WP: { at: (u) => [u, GZ.K], out: [0, -1], setting: "precast", face: 0.1, pocket: true, sheet: "west" },
+  WC: { at: (u) => [u, GZ.K], out: [0, -1], setting: "concrete", face: DRAWING_PROUD - WEST_CONCRETE.recess, pocket: true, sheet: "west" },
   WW: { at: (u) => [u, wingWestZ(u)], out: WW_OUT, setting: "brick", face: DRAWING_PROUD, pocket: false, sheet: "west" },
   S: { at: (u) => [GX.g2, u], out: [-1, 0], setting: "brick", face: DRAWING_PROUD, pocket: true, sheet: "south" },
   ST: { at: (u) => [TOWER.x0, u], out: [-1, 0], setting: "tower", face: 0, pocket: true, sheet: "south" },
@@ -302,7 +306,22 @@ const pocketsOn = (walls: WindowWall[]) =>
   WINDOWS.filter((w) => walls.includes(w.wall))
     .map(windowPocket)
     .filter((p): p is Box3 => p !== null);
-export const MAIN_CORE_POCKETS = pocketsOn(["E", "W", "WP", "S", "N"]);
+// the west Level 1 storefronts (SouthInfill.tsx) are set like windows in
+// brick: cut the core behind them the same way, or its face (in front of
+// their glass) shows instead
+const westStorefrontPocket = (u: Range, y: Range): Box3 => {
+  const back = GZ.K - DRAWING_PROUD + WINDOW_SETTINGS.brick.setback + WINDOW_SYSTEMS.SF.depth * IN;
+  return {
+    x: [u[0] - POCKET_EXTRA, u[1] + POCKET_EXTRA],
+    y: [y[0] - POCKET_EXTRA, y[1] + POCKET_EXTRA],
+    z: [GZ.K - 1.0, back + 0.6],
+  };
+};
+export const MAIN_CORE_POCKETS = [
+  ...pocketsOn(["E", "W", "WC", "WP", "S", "N"]),
+  westStorefrontPocket(WEST_L1.door.u, WEST_L1.door.y),
+  westStorefrontPocket(WEST_L1_SF.u, WEST_L1_SF.y),
+];
 export const PRECAST_POCKETS = pocketsOn(["WP"]);
 export const TOWER_POCKETS = pocketsOn(["ET", "ST", "NT"]);
 
@@ -457,8 +476,10 @@ const facadeClears = BRICK_FACADES.flatMap((f) => {
 const erases = DRAWING_ERASES.map((e) => {
   const s = SHEETS[e.sheet];
   const xs = e.u.map(s.px);
-  return { sheet: e.sheet, x0: Math.min(...xs), x1: Math.max(...xs), y0: s.l1 - e.y[1] * PX, y1: s.l1 - e.y[0] * PX, fill: e.fill };
+  return { sheet: e.sheet, x0: Math.min(...xs), x1: Math.max(...xs), y0: s.l1 - e.y[1] * PX, y1: s.l1 - e.y[0] * PX, fill: e.fill, repaint: e.repaint };
 });
-export const BRICK_SHEET_CLEARS = [...facadeClears, ...erases.filter((e) => !e.fill)];
+export const BRICK_SHEET_CLEARS = [...facadeClears, ...erases.filter((e) => !e.fill && !e.repaint)];
+// areas whose drawn glazing is repainted with the wall (DrawingErase.repaint)
+export const SHEET_REPAINTS = erases.filter((e) => e.repaint);
 // areas painted over instead (DrawingErase.fill)
 export const SHEET_FILLS = erases.filter((e): e is typeof e & { fill: string } => !!e.fill);

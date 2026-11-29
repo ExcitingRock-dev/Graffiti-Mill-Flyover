@@ -1,7 +1,9 @@
+import * as THREE from "three";
 import {
   CMU_BLOCK,
   CORRUGATED_INFILL,
   GX,
+  GZ,
   HM_DOOR,
   SOUTH_L1,
   SOUTH_L1_OPEN,
@@ -13,8 +15,12 @@ import {
   WINDOW_COLORS,
   WINDOW_SETTINGS,
   WINDOW_SYSTEMS,
+  WEST_L1,
+  WEST_L1_RETURN,
+  WEST_L1_SF,
+  WEST_L3,
 } from "./plan";
-import { BoxXYZ } from "./Massing";
+import { BoxXYZ, C as PALETTE } from "./Massing";
 import { DRAWING_PROUD } from "./windowGeometry";
 
 // A402 (SOUTH_L1 / SOUTH_L2 / SOUTH_L4 in plan.ts): the corrugated metal
@@ -24,8 +30,11 @@ import { DRAWING_PROUD } from "./windowGeometry";
 // themselves are windows (Windows.tsx).
 type Range = [number, number];
 const L = SOUTH_L4;
-const CORE = GX.g2; // the wall line (the core's face); outside is -x
-const FACE = CORE - DRAWING_PROUD; // the masonry face
+// in each part's frame: the wall line (the core's face) at x = core, outside
+// toward -x, along the wall z; wall S by default (OnWallW turns them onto the
+// west wall)
+const S_CORE = GX.g2;
+const faceOf = (core: number) => core - DRAWING_PROUD; // the masonry face
 // faces that would land in another part's plane are held off it by this
 // much, so the two don't flicker
 const GAP = 0.005;
@@ -34,7 +43,9 @@ const GAP = 0.005;
 // top y[0]), up to y[1]; returns: whether a window's wall return reaches into
 // the opening at that end (the J trim covers it); sillEnd: where the sill
 // stops if short of z[1]; sillH: the sill's height if not STONE_SILL.h;
-// door: an HM door's frame (z, and its head) cut through the panel and sill
+// door: an HM door's frame (z, and its head) cut through the panel and sill;
+// sillBack: how far in the sill runs if not to the wall line (to a storefront
+// frame set deeper)
 const CorrugatedInfill: React.FC<{
   z: Range;
   y: Range;
@@ -42,7 +53,11 @@ const CorrugatedInfill: React.FC<{
   sillEnd?: number;
   sillH?: number;
   door?: { z: Range; head: number };
-}> = ({ z, y: [sillTop, top], returns, sillEnd, sillH = STONE_SILL.h, door }) => {
+  sillBack?: number;
+  core?: number;
+}> = ({ z, y: [sillTop, top], returns, sillEnd, sillH = STONE_SILL.h, door, sillBack, core = S_CORE }) => {
+  const CORE = core;
+  const FACE = faceOf(core);
   const C = CORRUGATED_INFILL;
   const J = C.jTrim;
   const y: Range = [sillTop + GAP, top];
@@ -107,7 +122,7 @@ const CorrugatedInfill: React.FC<{
       {sills.map((sz) => (
         <BoxXYZ
           key={sz[0]}
-          x={[FACE - STONE_SILL.proud, CORE]}
+          x={[FACE - STONE_SILL.proud, sillBack ?? CORE]}
           y={[sillTop - sillH, sillTop]}
           z={sz}
           color={STONE_SILL.color}
@@ -119,7 +134,13 @@ const CorrugatedInfill: React.FC<{
 
 // HM_DOOR in an opening z u, from its sill y[0] to the frame's head y[1];
 // hinge: the side the leaf hangs on, seen from outside (left is -z, west)
-const HMDoor: React.FC<{ u: Range; y: Range; hinge: "left" | "right" }> = ({ u: [u0, u1], y: [y0, head], hinge }) => {
+const HMDoor: React.FC<{ u: Range; y: Range; hinge: "left" | "right"; core?: number }> = ({
+  u: [u0, u1],
+  y: [y0, head],
+  hinge,
+  core = S_CORE,
+}) => {
+  const FACE = faceOf(core);
   const D = HM_DOOR;
   const f = D.frame.face;
   const frameX: Range = [FACE, FACE + D.frame.depth];
@@ -170,25 +191,27 @@ const HMDoor: React.FC<{ u: Range; y: Range; hinge: "left" | "right" }> = ({ u: 
   );
 };
 
-// a storefront door with a transom (STOREFRONT_DOOR) in a brick opening u,
-// from its sill y[0] to the frame's head y[1]; the transom bar at doorTop;
-// hinge: the side the leaf hangs on, seen from outside (left is -z, west)
-const StorefrontDoor: React.FC<{ u: Range; y: Range; doorTop: number; hinge: "left" | "right" }> = ({
-  u: [u0, u1],
-  y: [y0, head],
+// glass, unlit like the windows' (Windows.tsx), at their average tone
+const GLASS_COLOR = new THREE.Color(WINDOW_COLORS.glass).multiplyScalar(0.92);
+const Glass: React.FC<{ x: Range; y: Range; z: Range }> = ({ x, y, z }) => (
+  <mesh position={[(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2]}>
+    <boxGeometry args={[x[1] - x[0], y[1] - y[0], z[1] - z[0]]} />
+    <meshBasicMaterial color={GLASS_COLOR} />
+  </mesh>
+);
+
+// a storefront door's leaf (STOREFRONT_DOOR) between frame faces z, its
+// outer face at fx0, from the floor y0 to under the transom bar at doorTop
+const DoorLeaf: React.FC<{ z: Range; y0: number; doorTop: number; hinge: "left" | "right"; fx0: number }> = ({
+  z,
+  y0,
   doorTop,
   hinge,
+  fx0,
 }) => {
   const S = STOREFRONT_DOOR;
-  const sys = WINDOW_SYSTEMS.SF;
-  const b = sys.border / 12;
-  const sight = sys.sight / 12;
-  const fx0 = FACE + WINDOW_SETTINGS.brick.setback;
-  const fx: Range = [fx0, fx0 + sys.depth / 12];
   const frame = WINDOW_COLORS.frame;
-  const glassX: Range = [(fx[0] + fx[1]) / 2 - 0.02, (fx[0] + fx[1]) / 2 + 0.02];
-  // the leaf, at the frame's outer face
-  const lz: Range = [u0 + b + S.clear, u1 - b - S.clear];
+  const lz: Range = [z[0] + S.clear, z[1] - S.clear];
   const ly: Range = [y0 + S.clear, doorTop - S.clear];
   const lx: Range = [fx0, fx0 + S.leafT];
   const st = S.stile;
@@ -196,31 +219,17 @@ const StorefrontDoor: React.FC<{ u: Range; y: Range; doorTop: number; hinge: "le
   const pullX = lx[0] - S.pull.standoff;
   // the pull's two standoffs, a little in from its ends
   const pullEnd = (e: number) => y0 + S.pull.y + e * (S.pull.len / 2 - S.pull.d);
-  // the wall returning at the jambs and head, behind the brick's ends
-  const rx: Range = [FACE + TAN_BRICK.mortarSet + 0.01, fx0];
-  const rw = 0.25;
   return (
     <group>
-      <BoxXYZ x={rx} y={[y0, head + rw]} z={[u0 - rw, u0 - GAP]} color={TAN_BRICK.mortar} lineColor="none" />
-      <BoxXYZ x={rx} y={[y0, head + rw]} z={[u1 + GAP, u1 + rw]} color={TAN_BRICK.mortar} lineColor="none" />
-      <BoxXYZ x={rx} y={[head + GAP, head + rw]} z={[u0, u1]} color={TAN_BRICK.mortar} lineColor="none" />
-      {/* frame: jambs, head, transom bar */}
-      <BoxXYZ x={fx} y={[y0, head]} z={[u0, u0 + b]} color={frame} />
-      <BoxXYZ x={fx} y={[y0, head]} z={[u1 - b, u1]} color={frame} />
-      <BoxXYZ x={fx} y={[head - b, head]} z={[u0 + b, u1 - b]} color={frame} />
-      <BoxXYZ x={fx} y={[doorTop, doorTop + sight]} z={[u0 + b, u1 - b]} color={frame} />
-      <BoxXYZ x={glassX} y={[doorTop + sight, head - b]} z={[u0 + b, u1 - b]} color={WINDOW_COLORS.glass} lineColor="none" />
       {/* the leaf: stiles, rails, its glass */}
       <BoxXYZ x={lx} y={ly} z={[lz[0], lz[0] + st]} color={frame} />
       <BoxXYZ x={lx} y={ly} z={[lz[1] - st, lz[1]]} color={frame} />
       <BoxXYZ x={lx} y={[ly[1] - S.topRail, ly[1]]} z={[lz[0] + st, lz[1] - st]} color={frame} />
       <BoxXYZ x={lx} y={[ly[0], ly[0] + S.bottomRail]} z={[lz[0] + st, lz[1] - st]} color={frame} />
-      <BoxXYZ
+      <Glass
         x={[lx[0] + S.leafT / 2 - 0.02, lx[0] + S.leafT / 2 + 0.02]}
         y={[ly[0] + S.bottomRail, ly[1] - S.topRail]}
         z={[lz[0] + st, lz[1] - st]}
-        color={WINDOW_COLORS.glass}
-        lineColor="none"
       />
       {/* offset pull on the lock stile */}
       <mesh position={[pullX, y0 + S.pull.y, pullZ]}>
@@ -238,6 +247,234 @@ const StorefrontDoor: React.FC<{ u: Range; y: Range; doorTop: number; hinge: "le
         />
       ))}
     </group>
+  );
+};
+
+// a storefront run (SF framing) filling a brick opening u from the floor
+// y[0] to its head y[1]: perimeter frame, mullions at the centers given, a
+// glazed bay between each; the bay between door[0] and door[1] (mullion
+// centers) is a swing door with a transom bar at doorTop instead
+const StorefrontRun: React.FC<{
+  u: Range;
+  y: Range;
+  mullions: number[];
+  door: Range;
+  doorTop: number;
+  hinge: "left" | "right";
+  core: number;
+}> = ({ u: [u0, u1], y: [y0, head], mullions, door, doorTop, hinge, core }) => {
+  const FACE = faceOf(core);
+  const sys = WINDOW_SYSTEMS.SF;
+  const b = sys.border / 12;
+  const sight = sys.sight / 12;
+  const fx0 = FACE + WINDOW_SETTINGS.brick.setback;
+  const fx: Range = [fx0, fx0 + sys.depth / 12];
+  const frame = WINDOW_COLORS.frame;
+  const glassX: Range = [(fx[0] + fx[1]) / 2 - 0.02, (fx[0] + fx[1]) / 2 + 0.02];
+  const ms = [...mullions].sort((a, c) => a - c);
+  // the bays between frame faces, and whether each is the door's
+  const edges = [u0 + b, ...ms.flatMap((m) => [m - sight / 2, m + sight / 2]), u1 - b];
+  const bays = ms.length + 1;
+  const near = (a: number, c: number) => Math.abs(a - c) < 0.01;
+  return (
+    <group>
+      {/* the wall returning behind the brick at the head */}
+      <BoxXYZ x={[FACE + TAN_BRICK.mortarSet + 0.01, fx0]} y={[head + GAP, head + 0.25]} z={[u0, u1]} color={TAN_BRICK.mortar} lineColor="none" />
+      {/* jambs, head, mullions */}
+      <BoxXYZ x={fx} y={[y0, head]} z={[u0, u0 + b]} color={frame} />
+      <BoxXYZ x={fx} y={[y0, head]} z={[u1 - b, u1]} color={frame} />
+      <BoxXYZ x={fx} y={[head - b, head]} z={[u0 + b, u1 - b]} color={frame} />
+      {ms.map((m) => (
+        <BoxXYZ key={m} x={fx} y={[y0, head - b]} z={[m - sight / 2, m + sight / 2]} color={frame} />
+      ))}
+      {Array.from({ length: bays }, (_, i) => {
+        const z: Range = [edges[2 * i], edges[2 * i + 1]];
+        const isDoor = near(z[0], door[0] + sight / 2) && near(z[1], door[1] - sight / 2);
+        return isDoor ? (
+          <group key={i}>
+            <BoxXYZ x={fx} y={[doorTop, doorTop + sight]} z={z} color={frame} />
+            <Glass x={glassX} y={[doorTop + sight, head - b]} z={z} />
+            <DoorLeaf z={z} y0={y0} doorTop={doorTop} hinge={hinge} fx0={fx0} />
+          </group>
+        ) : (
+          <group key={i}>
+            <BoxXYZ x={fx} y={[y0, y0 + b]} z={z} color={frame} />
+            <Glass x={glassX} y={[y0 + b, head - b]} z={z} />
+          </group>
+        );
+      })}
+    </group>
+  );
+};
+
+// a storefront door with a transom (STOREFRONT_DOOR) in a brick opening u,
+// from its sill y[0] to the frame's head y[1]; the transom bar at doorTop;
+// hinge: the side the leaf hangs on, seen from outside (left is -z, west);
+// jambReturns: whether the wall returns tan at the jambs (not where the 3D
+// brick's own ends show, under corrugated infill's metal returns)
+const StorefrontDoor: React.FC<{
+  u: Range;
+  y: Range;
+  doorTop: number;
+  hinge: "left" | "right";
+  jambReturns?: boolean;
+  core?: number;
+}> = ({ u: [u0, u1], y: [y0, head], doorTop, hinge, jambReturns = true, core = S_CORE }) => {
+  const FACE = faceOf(core);
+  const sys = WINDOW_SYSTEMS.SF;
+  const b = sys.border / 12;
+  const sight = sys.sight / 12;
+  const fx0 = FACE + WINDOW_SETTINGS.brick.setback;
+  const fx: Range = [fx0, fx0 + sys.depth / 12];
+  const frame = WINDOW_COLORS.frame;
+  const glassX: Range = [(fx[0] + fx[1]) / 2 - 0.02, (fx[0] + fx[1]) / 2 + 0.02];
+  // the wall returning at the jambs and head, behind the brick's ends
+  const rx: Range = [FACE + TAN_BRICK.mortarSet + 0.01, fx0];
+  const rw = 0.25;
+  return (
+    <group>
+      {jambReturns && (
+        <>
+          <BoxXYZ x={rx} y={[y0, head + rw]} z={[u0 - rw, u0 - GAP]} color={TAN_BRICK.mortar} lineColor="none" />
+          <BoxXYZ x={rx} y={[y0, head + rw]} z={[u1 + GAP, u1 + rw]} color={TAN_BRICK.mortar} lineColor="none" />
+        </>
+      )}
+      <BoxXYZ x={rx} y={[head + GAP, head + rw]} z={[u0, u1]} color={TAN_BRICK.mortar} lineColor="none" />
+      {/* frame: jambs, head, transom bar */}
+      <BoxXYZ x={fx} y={[y0, head]} z={[u0, u0 + b]} color={frame} />
+      <BoxXYZ x={fx} y={[y0, head]} z={[u1 - b, u1]} color={frame} />
+      <BoxXYZ x={fx} y={[head - b, head]} z={[u0 + b, u1 - b]} color={frame} />
+      <BoxXYZ x={fx} y={[doorTop, doorTop + sight]} z={[u0 + b, u1 - b]} color={frame} />
+      <Glass x={glassX} y={[doorTop + sight, head - b]} z={[u0 + b, u1 - b]} />
+      <DoorLeaf z={[u0 + b, u1 - b]} y0={y0} doorTop={doorTop} hinge={hinge} fx0={fx0} />
+    </group>
+  );
+};
+
+// the west wall (A401, z = grid K, outside -z, u = x): the parts above,
+// turned a quarter round so their frame's x is z and their z is -x (pass them
+// -u, flipped; left and right as seen from outside stay put); core GZ.K
+const OnWallW: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <group rotation={[0, -Math.PI / 2, 0]}>{children}</group>
+);
+const flip = ([a, b]: Range): Range => [-b, -a];
+
+// A401 grid 1-3, Level 1 (WEST_L1): the storefront door between corrugated
+// strips on stone sills, the overhead door (Windows.tsx) between them too
+const W1 = WEST_L1;
+const ohdW: Range = [W1.ohd.u - W1.ohd.w / 24, W1.ohd.u + W1.ohd.w / 24];
+// the storefront frame's outer face (StorefrontDoor)
+const sfFrameFace = (core: number) => faceOf(core) + WINDOW_SETTINGS.brick.setback;
+const WestL1: React.FC = () => {
+  const core = GZ.K;
+  const door = flip(W1.door.u);
+  const fx0 = sfFrameFace(core);
+  const M = WEST_L1_RETURN;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+  return (
+    <OnWallW>
+      <StorefrontDoor
+        u={door}
+        y={W1.door.y}
+        doorTop={W1.door.doorTop}
+        hinge={W1.door.hinge}
+        jambReturns={false}
+        core={core}
+      />
+      {W1.corrugated.map((u) => {
+        const [z0, z1] = flip(u);
+        // where the overhead door's jamb (its wall return) is at an end
+        const atOhd = (v: number) => near(v, -ohdW[0]) || near(v, -ohdW[1]);
+        const toDoor = near(z1, door[0]) || near(z0, door[1]);
+        return (
+          <CorrugatedInfill
+            key={u[0]}
+            z={[z0, z1]}
+            y={[W1.sillTop, W1.head]}
+            returns={[atOhd(z0), atOhd(z1)]}
+            sillBack={toDoor ? fx0 : undefined}
+            core={core}
+          />
+        );
+      })}
+      {/* brake metal returns at the door's jambs, from the corrugated back
+          to the frame, on the sills (its edge just short of the panel's end
+          face so the two don't share a plane) */}
+      {[
+        [door[0] - M.t, door[0] - GAP / 2],
+        [door[1] + GAP / 2, door[1] + M.t],
+      ].map((z) => (
+        <BoxXYZ
+          key={z[0]}
+          x={[core - CORRUGATED_INFILL.depth / 2, fx0]}
+          y={[W1.sillTop + GAP, W1.head]}
+          z={z as Range}
+          color={CORRUGATED_INFILL.color}
+          lineColor={CORRUGATED_INFILL.jTrim.edge}
+        />
+      ))}
+      {/* the slab carried in under both doors: the Level 1 deck stops at the
+          wall line, short of their frames */}
+      {[door, flip(ohdW)].map((z) => (
+        <BoxXYZ
+          key={z[0]}
+          x={[core, core + W1.threshold]}
+          y={[W1.y[0], 0]}
+          z={z}
+          color={PALETTE.deck}
+          lineColor="none"
+        />
+      ))}
+    </OnWallW>
+  );
+};
+
+// A401 grid 4-5, Level 1 (WEST_L1_SF): the storefront from column to column,
+// the slab carried in under it
+const WestL1SF: React.FC = () => {
+  const core = GZ.K;
+  const F = WEST_L1_SF;
+  return (
+    <OnWallW>
+      <StorefrontRun
+        u={flip([F.u[0] + GAP, F.u[1] - GAP])}
+        y={F.y}
+        mullions={F.mullions.map((m) => -m)}
+        door={flip(F.door.bay)}
+        doorTop={F.door.doorTop}
+        hinge={F.door.hinge}
+        core={core}
+      />
+      <BoxXYZ
+        x={[core, core + W1.threshold]}
+        y={[W1.y[0], 0]}
+        z={flip(F.u)}
+        color={PALETTE.deck}
+        lineColor="none"
+      />
+    </OnWallW>
+  );
+};
+
+// A401 grid 1-3, Level 3 (WEST_L3): corrugated beside the overhead door's
+// upper part (the door itself is a window, Windows.tsx)
+const WestL3: React.FC = () => {
+  const F = WEST_L3;
+  const ohd: Range = [F.ohd.u - F.ohd.w / 24, F.ohd.u + F.ohd.w / 24];
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
+  return (
+    <OnWallW>
+      {F.corrugated.map((u) => (
+        <CorrugatedInfill
+          key={u[0]}
+          z={flip(u)}
+          y={[F.sillTop, F.head]}
+          // the end at the overhead door: its jamb return reaches in there
+          returns={[near(u[1], ohd[0]), near(u[0], ohd[1])]}
+          core={GZ.K}
+        />
+      ))}
+    </OnWallW>
   );
 };
 
@@ -276,5 +513,8 @@ export const SouthInfill: React.FC = () => (
       y={[L1.sillTop, L1.ohd.y[1]]}
       returns={[true, true]}
     />
+    <WestL1 />
+    <WestL1SF />
+    <WestL3 />
   </group>
 );

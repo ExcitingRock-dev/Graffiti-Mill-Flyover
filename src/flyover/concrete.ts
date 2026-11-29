@@ -6,12 +6,24 @@ export const CONCRETE = {
   tileFt: 16,
   pxPerFt: 32,
 };
-type Look = { base: [number, number, number]; mottles: number; mottleAlpha: number; speckles: number; seed: number };
+type Look = {
+  base: [number, number, number];
+  mottles: number;
+  mottleAlpha: number;
+  speckles: number;
+  seed: number;
+  // short dashes like the sheets' concrete hatch, as well as dots
+  dashes?: number;
+};
 // wall = the New Precast Structure's walls; roof = lighter, calmer, like the
 // light precast with sparse speckle on the main block's west face (Collin 2026-11-26)
 export const CONCRETE_LOOKS = {
   wall: { base: [184, 183, 178], mottles: 420, mottleAlpha: 1, speckles: 2600, seed: 3 },
   roof: { base: [206, 205, 200], mottles: 260, mottleAlpha: 0.6, speckles: 1500, seed: 4 },
+  // the main west face's cast concrete band (WEST_CONCRETE): the drawing's
+  // color and speckle (its base lifted so the lit face reads like the
+  // unlit drawing), slightly rough (concreteBumpTexture)
+  westBand: { base: [226, 225, 219], mottles: 320, mottleAlpha: 0.8, speckles: 2400, seed: 5, dashes: 900 },
 } satisfies Record<string, Look>;
 export type ConcreteLook = keyof typeof CONCRETE_LOOKS;
 
@@ -27,6 +39,7 @@ const rng = (seed: number) => {
 };
 
 const canvases: Partial<Record<ConcreteLook, HTMLCanvasElement>> = {};
+const bumps: Partial<Record<ConcreteLook, HTMLCanvasElement>> = {};
 const getCanvas = (look: ConcreteLook) => {
   const cached = canvases[look];
   if (cached) return cached;
@@ -35,6 +48,18 @@ const getCanvas = (look: ConcreteLook) => {
   const cv = document.createElement("canvas");
   cv.width = cv.height = N;
   const g = cv.getContext("2d")!;
+  // the bump map: mid gray is the surface, darker is lower
+  const bv = document.createElement("canvas");
+  bv.width = bv.height = N;
+  const bg = bv.getContext("2d")!;
+  const grain = bg.createImageData(N, N);
+  const grand = rng(c.seed + 100);
+  for (let i = 0; i < N * N; i++) {
+    const v = 128 + (grand() - 0.5) * 70;
+    grain.data[i * 4] = grain.data[i * 4 + 1] = grain.data[i * 4 + 2] = v;
+    grain.data[i * 4 + 3] = 255;
+  }
+  bg.putImageData(grain, 0, 0);
   const rand = rng(c.seed);
   g.fillStyle = `rgb(${c.base.join(",")})`;
   g.fillRect(0, 0, N, N);
@@ -58,15 +83,60 @@ const getCanvas = (look: ConcreteLook) => {
       grad.addColorStop(1, `rgba(${v},0)`);
       g.fillStyle = grad;
       g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      // soft swells and dips where the color mottles
+      const bgrad = bg.createRadialGradient(x, y, 0, x, y, r);
+      const bvv = v === "90,88,82" ? "0,0,0" : "255,255,255";
+      bgrad.addColorStop(0, `rgba(${bvv},${a * 2})`);
+      bgrad.addColorStop(1, `rgba(${bvv},0)`);
+      bg.fillStyle = bgrad;
+      bg.fillRect(x - r, y - r, 2 * r, 2 * r);
     });
   }
   for (let i = 0; i < c.speckles; i++) {
     const s = rand() < 0.85 ? 1 : 2;
     g.fillStyle = `rgba(80,78,74,${0.25 + rand() * 0.4})`;
-    wrapped(rand() * N, rand() * N, s, (x, y) => g.fillRect(x, y, s, s));
+    wrapped(rand() * N, rand() * N, s, (x, y) => {
+      g.fillRect(x, y, s, s);
+      // each speckle a small pit
+      bg.fillStyle = "rgba(0,0,0,0.75)";
+      bg.fillRect(x, y, s, s);
+    });
+  }
+  // short dashes, at random angles, like the sheet's hatch
+  for (let i = 0; i < (c.dashes ?? 0); i++) {
+    const len = 2 + rand() * 4;
+    const ang = rand() * Math.PI;
+    const dx = Math.cos(ang) * len;
+    const dy = Math.sin(ang) * len;
+    const alpha = 0.3 + rand() * 0.35;
+    wrapped(rand() * N, rand() * N, len, (x, y) => {
+      for (const [ctx, style] of [
+        [g, `rgba(120,118,114,${alpha})`],
+        [bg, "rgba(0,0,0,0.6)"],
+      ] as const) {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.stroke();
+      }
+    });
   }
   canvases[look] = cv;
+  bumps[look] = bv;
   return cv;
+};
+
+// the look's bump map (same tiling as concreteTexture): fine grain, pitted
+// speckle, soft swells
+export const concreteBumpTexture = (look: ConcreteLook = "wall") => {
+  getCanvas(look);
+  const t = new THREE.CanvasTexture(bumps[look]!);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.repeat.set(1 / CONCRETE.tileFt, 1 / CONCRETE.tileFt);
+  return t;
 };
 
 export const concreteTexture = (look: ConcreteLook = "wall") => {

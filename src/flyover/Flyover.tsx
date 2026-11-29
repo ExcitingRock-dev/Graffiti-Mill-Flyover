@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { Building } from "./Building";
 import { reviewCamera } from "./reviewPath";
 import { useFacadeTextures } from "./useFacadeTextures";
+import { FINISH_GRADE } from "./plan";
 
 // ---- Tunable camera path (feet / degrees). Angle 90 = looking from true east,
 // 180 = from true south. Camera descends while orbiting from SW-high to E-eye-level.
@@ -109,14 +110,14 @@ const CameraRig: React.FC<{ checkAngle?: number; mode: FlyoverMode; cam?: CheckC
 
 const Ground: React.FC = () => (
   <group>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[110, -1.2, -30]}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[110, FINISH_GRADE, -30]}>
       <planeGeometry args={[4000, 4000]} />
       <meshBasicMaterial color={PAPER_GROUND} />
     </mesh>
     {/* 20 ft drafting grid, centered on the building */}
     <gridHelper
       args={[1200, 60, GRID_LINE, GRID_LINE]}
-      position={[110, -1.1, -30]}
+      position={[110, FINISH_GRADE + 0.1, -30]}
     />
   </group>
 );

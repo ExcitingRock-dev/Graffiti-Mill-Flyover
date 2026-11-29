@@ -299,7 +299,11 @@ export const WING_POLY: XZ[] = [
 // column shows only gray column at its jamb.
 export const PIER = { proud: 0.3 };
 export type Pier = { name: string; y0: number; top: number; poly: XZ[] };
-const GRADE = -1.2;
+const GRADE = -1.2; // where the facade drawings stop
+// the finished ground: A401-A403 draw it 2'-11" below grade 100' (97'-1"), so the
+// walkways down to it show; the concrete foundation and the columns run down
+// to it (Collin 2026-11-28)
+export const FINISH_GRADE = -35 / 12;
 const unit = (a: XZ, b: XZ): XZ => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
@@ -383,28 +387,28 @@ export const NORTH_DOOR_SHIFT = { z: [PRECAST_TOWER.z[1], -56.0] as [number, num
 export const PIERS: Pier[] = [
   // ---- main block corners
   // stops under the Level 6 South Deck's roof edge (SOUTH_DECK_EDGE)
-  cornerPier("main SE corner", [GX.g2, GZ.B], [1, 0], [0, -1], 2, GRADE, DECK_EDGE_UNDERSIDE),
-  cornerPier("main SW corner", [GX.g2, GZ.K], [1, 0], [0, 1], 2, GRADE, MAIN_TOP),
+  cornerPier("main SE corner", [GX.g2, GZ.B], [1, 0], [0, -1], 2, FINISH_GRADE, DECK_EDGE_UNDERSIDE),
+  cornerPier("main SW corner", [GX.g2, GZ.K], [1, 0], [0, 1], 2, FINISH_GRADE, MAIN_TOP),
   // stops under the stone band (A402)
   cornerPier("main NE corner, above wing roof", [GX.g9, GZ.B], [-1, 0], [0, -1], 1.5, H.l3, EAST_EDGE_UNDERSIDE),
   // below the wing roof the same column carries on down the east face to the
   // ground, same width and face as above (Collin 2026-11-27)
-  wallPier("main NE corner, below wing roof", [GX.g9 - 0.6, GZ.B], [0, 1], 1.8, GRADE, H.l3),
+  wallPier("main NE corner, below wing roof", [GX.g9 - 0.6, GZ.B], [0, 1], 1.8, FINISH_GRADE, H.l3),
   // ---- main east (A403): grids 3, 4, 7
   // grid 7 stops at the 170' roofline under the sheds (Collin 2026-11-26);
   // grids 3 and 4 under the South Deck's roof edge (Collin 2026-11-27)
   ...[37.1, 57.2, 97.4].map((x) =>
-    wallPier(`main east x ${x}`, [x, GZ.B], [0, 1], 2, GRADE, x === 97.4 ? EAST_EDGE_UNDERSIDE : DECK_EDGE_UNDERSIDE),
+    wallPier(`main east x ${x}`, [x, GZ.B], [0, 1], 2, FINISH_GRADE, x === 97.4 ? EAST_EDGE_UNDERSIDE : DECK_EDGE_UNDERSIDE),
   ),
   // ---- main west (A401): grids 3, 4, and grid 5 beside the elevator enclosure.
   // The grid-5 column is not where A401 draws it: Google Earth shows it filling
   // the gap from the New Precast Structure to W53's north jamb (Collin 2026-11-26)
   ...[37.35, 57.2, GRID5_WEST_COLUMN].map((x) =>
-    wallPier(`main west x ${x}`, [x, GZ.K], [0, -1], 2, GRADE, MAIN_TOP),
+    wallPier(`main west x ${x}`, [x, GZ.K], [0, -1], 2, FINISH_GRADE, MAIN_TOP),
   ),
   // ---- main south (A402 left): near grids G and D/E
   ...[-43.1, -25.4].map((z) =>
-    wallPier(`main south z ${z}`, [GX.g2, z], [-1, 0], 2, GRADE, z > -42.4 ? DECK_EDGE_UNDERSIDE : MAIN_TOP),
+    wallPier(`main south z ${z}`, [GX.g2, z], [-1, 0], 2, FINISH_GRADE, z > -42.4 ? DECK_EDGE_UNDERSIDE : MAIN_TOP),
   ),
   // ---- main north above the wing roof (A402 right)
   wallPier("main north z -26.1", [GX.g9, -26.1], [1, 0], 2, H.l3, NORTH_BAND.bottom),
@@ -428,22 +432,22 @@ export const PIERS: Pier[] = [
     wallPier(c.name, [(c.x[0] + c.x[1]) / 2, NORTH_WEST_WALL.z], [0, -1], c.x[1] - c.x[0], PRECAST_TOWER.roof, EAST_EDGE_UNDERSIDE),
   ),
   // ---- wing NW corner (oblique west wall), grade to the brick band at 124'
-  cornerPier("wing NW corner", [GX.g13, WING_WEST.z13], WING_W_IN, [0, 1], 1.5, GRADE, WING_BAND),
+  cornerPier("wing NW corner", [GX.g13, WING_WEST.z13], WING_W_IN, [0, 1], 1.5, FINISH_GRADE, WING_BAND),
   // ---- wing west (A401): grids 10, 11, 12
   ...[GX.g10, GX.g11, GX.g12].map((x) =>
-    wallPier(`wing west x ${x}`, [x, wingWestZ(x)], WING_W_OUT, 1.7, GRADE, WING_BAND),
+    wallPier(`wing west x ${x}`, [x, wingWestZ(x)], WING_W_OUT, 1.7, FINISH_GRADE, WING_BAND),
   ),
   // ---- wing north (A402 right): near grids D and G
   ...[-25.4, -43.5].map((z) =>
-    wallPier(`wing north z ${z}`, [GX.g13, z], [1, 0], 1.7, GRADE, WING_BAND),
+    wallPier(`wing north z ${z}`, [GX.g13, z], [1, 0], 1.7, FINISH_GRADE, WING_BAND),
   ),
   // ---- wing east (A403 right): NE corner, two on the wall (they line up with
   // the light well walls), the grid 10 corner
-  cornerPier("wing NE corner", [GX.g13, WING_EAST.z13], [-WING_E_DIR[0], -WING_E_DIR[1]], [0, -1], 1.6, GRADE, WING_BAND),
+  cornerPier("wing NE corner", [GX.g13, WING_EAST.z13], [-WING_E_DIR[0], -WING_E_DIR[1]], [0, -1], 1.6, FINISH_GRADE, WING_BAND),
   ...[160.4, 181.5].map((x) =>
-    wallPier(`wing east x ${x}`, [x, wingEastZ(x)], WING_E_OUT, 1.6, GRADE, WING_BAND),
+    wallPier(`wing east x ${x}`, [x, wingEastZ(x)], WING_E_OUT, 1.6, FINISH_GRADE, WING_BAND),
   ),
-  cornerPier("wing east grid 10 corner", [GX.g10, WING_EAST.z10], WING_E_DIR, [0, -1], 1.6, GRADE, WING_BAND),
+  cornerPier("wing east grid 10 corner", [GX.g10, WING_EAST.z10], WING_E_DIR, [0, -1], 1.6, FINISH_GRADE, WING_BAND),
 ];
 
 // ---- Head house: corrugated volumes above the Auger level (A140 + 401/402/403)
@@ -1149,7 +1153,13 @@ export const STAIR_LANDINGS: Landing[] = [
 // cols, rows: daylight-opening sizes (in) left to right / top to bottom as
 //    seen from outside; they set the mullion positions (scaled to fit)
 export type WindowSystem = "SF" | "WW" | "CW";
-export type WindowWall = "E" | "ET" | "EW" | "W" | "WP" | "WW" | "S" | "ST" | "N" | "NT" | "NW" | "LB" | "LS" | "LN";
+// WC: the main west face's concrete band (WEST_CONCRETE), 2" behind the brick
+export type WindowWall = "E" | "ET" | "EW" | "W" | "WC" | "WP" | "WW" | "S" | "ST" | "N" | "NT" | "NW" | "LB" | "LS" | "LN";
+// W5 on the west face, Level 5: its north jamb 4" short of the grid-5
+// column (Collin 2026-11-28); the sheet draws it ~5" further north, against
+// its narrower column
+const W5_W_IN = 39.5;
+export const W5_WEST = { w: W5_W_IN, u: GRID5_WEST_COLUMN - 1 - 4 / 12 - W5_W_IN / 24 };
 export type WindowSpec = {
   tag: string;
   wall: WindowWall;
@@ -1163,6 +1173,7 @@ export type WindowSpec = {
   shape?: "rect" | "round" | "raked";
   nis?: boolean; // "not in scope" on the shop drawings: built as measured
   stoneSill?: boolean; // a 3D stone sill under it (STONE_SILL), in a 3D brick facade
+  panelRows?: number; // bottom rows that are solid panels, not glass (an overhead door's)
 };
 
 // framing systems (frame sheets): sightline, depth, perimeter border (in)
@@ -1178,17 +1189,19 @@ export const WINDOW_SYSTEMS: Record<WindowSystem, { sight: number; depth: number
 // sillProud: how far the sill flashing's drip stands out past the face (ft)
 // brick: sloped mortar wash under metal flashing, hemmed drip at the face;
 // tower: prefinished flashing projecting 1" with a drip
-export type WindowSetting = "brick" | "precast" | "tower" | "interior";
+export type WindowSetting = "brick" | "precast" | "tower" | "interior" | "concrete";
 export const WINDOW_SETTINGS: Record<WindowSetting, { setback: number; sillProud: number }> = {
   brick: { setback: 4.875 / 12, sillProud: 0.5 / 12 }, // 4/A933
   precast: { setback: 4.875 / 12, sillProud: 0.5 / 12 }, // assumed like brick
   tower: { setback: 0.5 / 12, sillProud: 1 / 12 }, // 4/A934
   interior: { setback: 0, sillProud: 0 }, // TreeBox: on the light-well walls
+  concrete: { setback: 4.875 / 12, sillProud: 0.5 / 12 }, // assumed like brick
 };
 
 export const WINDOW_COLORS = {
   frame: "#1b1b1d", // black anodized
   glass: "#f2c48a", // the drawing windows' warm glass
+  panel: "#c4c4c0", // an overhead door's solid bottom panel (the sheet's gray)
   flashing: "#2b2b2d",
   wash: "#bfb6a2", // mortar wash
   brickReveal: "#d0b98d", // brick returns at the jambs and head
@@ -1325,6 +1338,83 @@ export const SOUTH_L1 = {
   sillTop: 4.3, // where the drawing's brick starts under the gray panel
 };
 
+// A401 grid 1 to 4, Level 1 (Collin 2026-11-28; 1/A401). Wall W: u = x.
+// Grid 1-3, from the SW corner column to the grid-3 column: corrugated
+// infill, a storefront door with a transom (hinged on the left per the swing
+// marks), corrugated, a glazed overhead door, corrugated; the corrugated on a
+// stone sill over brick, the doors to the floor slab. 3D tan brick around
+// them up to where the drawing's CMU starts, and the same brick across grid
+// 3-4. Measured on 1/A401.
+const W_L1_HEAD = 9.22; // the transom's head; the overhead door's and the corrugated's too
+export const WEST_L1 = {
+  y: [GRADE, 11.93] as [number, number], // to where the CMU starts
+  bay13: [GX.g2 + 2, 37.35 - 1] as [number, number], // SW corner column's face to the grid-3 column's
+  bay34: [37.35 + 1, 57.2 - 1] as [number, number], // grid-3 column's face to grid 4's
+  sillTop: 1.93, // the corrugated's stone sill (where the drawing's brick stops)
+  head: W_L1_HEAD,
+  threshold: 1, // how far in from the wall line the slab runs under the doors
+  // corrugated strips: beside the SW corner column, between the doors, and
+  // from the storefront door to the grid-3 column
+  corrugated: [
+    [GX.g2 + 2, 19.77],
+    [29.72, 31.49],
+    [34.77, 37.35 - 1],
+  ] as [number, number][],
+  ohd: { u: (19.77 + 29.72) / 2, w: (29.72 - 19.77) * 12, h: W_L1_HEAD * 12 },
+  door: { u: [31.49, 34.77] as [number, number], y: [0, W_L1_HEAD] as [number, number], doorTop: 7.0, hinge: "left" as const },
+};
+
+// the brake metal return wrapping the corrugated's ends back to the
+// storefront door's frame, the corrugated's finish (Collin 2026-11-28)
+export const WEST_L1_RETURN = { t: 0.5 / 12 }; // thickness as modeled
+
+// A401 grid 4-5, Level 1 (Collin 2026-11-28): an OBE Series 3000XT storefront
+// from the grid-4 column's face to grid 5's, four bays; the third from the
+// north is an RHR swing door (hinged on the right seen from outside, swinging
+// out) with a transom. 3D tan brick above it up to where the CMU starts.
+// Head and mullions measured on 1/A401; the door bay sized for a 3'-0" x
+// 7'-0" leaf, centered where the sheet draws it.
+const W45_DOOR_C = 64.37;
+const W45_DOOR_BAY = (36 + 2 * 0.125 + 2) / 12; // mullion center to center
+const W45_DOOR: [number, number] = [W45_DOOR_C - W45_DOOR_BAY / 2, W45_DOOR_C + W45_DOOR_BAY / 2];
+export const WEST_L1_SF = {
+  u: [57.2 + 1, GRID5_WEST_COLUMN - 1] as [number, number], // column face to column face
+  y: [0, 9.06] as [number, number],
+  mullions: [W45_DOOR[0], W45_DOOR[1], 69.85], // centers
+  door: { bay: W45_DOOR, doorTop: 7 + 0.25 / 12, hinge: "right" as const },
+};
+
+// A401 Levels 2-4 between the columns (Collin 2026-11-28): 3D CMU from the
+// Level 1 brick up to Level 3, 3D tan brick from there to Level 5, around the
+// windows. Grid 1-3 at Level 3: a glazed overhead door right over Level 1's,
+// with corrugated infill on a stone sill beside its upper part, to the grid-3
+// column and to the SW corner column. Measured on 1/A401.
+export const WEST_UPPER = {
+  cmu: [WEST_L1.y[1], 24.0] as [number, number],
+  brick: [24.0, H.l5] as [number, number],
+  bays: [WEST_L1.bay13, WEST_L1.bay34, WEST_L1_SF.u],
+};
+// A401 Level 5 to E6 between the columns (Collin 2026-11-28): cast concrete,
+// slightly rough, 2" behind the brick's face, W5 and the round W22s in it
+// (wall "WC"); 3D tan brick above it up to the roof slab
+export const WEST_CONCRETE = {
+  y: [H.l5, H.e6] as [number, number],
+  recess: 2 / 12,
+  bays: WEST_UPPER.bays,
+  brickAbove: [H.e6, MAIN_TOP] as [number, number],
+};
+export const WEST_L3 = {
+  // on the CMU (Collin 2026-11-28): five glazed rows over a solid bottom
+  // panel, 2' tall (the gray strip the sheet draws under the glass)
+  ohd: { u: WEST_L1.ohd.u, w: WEST_L1.ohd.w, y: [WEST_UPPER.cmu[1], 35.35] as [number, number], panel: 2.0 },
+  sillTop: 30.72,
+  head: 35.35,
+  corrugated: [
+    [GX.g2 + 2, 19.77],
+    [29.72, 37.35 - 1],
+  ] as [number, number][],
+};
+
 export const WINDOWS: WindowSpec[] = [
   // ---- true east, main face (sheet 202)
   // grid 2-3
@@ -1375,9 +1465,10 @@ export const WINDOWS: WindowSpec[] = [
   { tag: "WW4", wall: "W", u: 27.2, y0: 40.25, w: 216, h: 104, cols: [60, 87, 60], rows: [24.875, 70.875], sys: "WW" },
   { tag: "WW1", wall: "W", u: 65.6, y0: 26.28, w: 178, h: 110, cols: [48, 73, 48], rows: [24.875, 76.875], sys: "WW" },
   { tag: "WW2", wall: "W", u: 47.25, y0: 26.28, w: 216, h: 110, cols: [60, 87, 60], rows: [24.875, 76.875], sys: "WW" },
-  { tag: "W5", wall: "W", u: 73.33, y0: 52.78, w: 39.5, h: 87.5, cols: [35.5], rows: [83], sys: "SF" },
+  // 4" of concrete between it and the grid-5 column (Collin 2026-11-28)
+  { tag: "W5", wall: "WC", u: W5_WEST.u, y0: 52.78, w: W5_WEST.w, h: 87.5, cols: [35.5], rows: [83], sys: "SF" },
   ...[41.9, 31.45, 22.76].map(
-    (u): WindowSpec => ({ tag: "W22", wall: "W", u, y0: 58.37, w: 35, h: 35, cols: [], rows: [], sys: "SF", shape: "round" }),
+    (u): WindowSpec => ({ tag: "W22", wall: "WC", u, y0: 58.37, w: 35, h: 35, cols: [], rows: [], sys: "SF", shape: "round" }),
   ),
   // not in scope: measured on the elevation
   { tag: "W8", wall: "W", u: 65.66, y0: 11.96, w: 177.6, h: 114, cols: [47.3, 72.9, 47.3], rows: [79.5, 27.2], sys: "SF", nis: true },
@@ -1426,6 +1517,22 @@ export const WINDOWS: WindowSpec[] = [
   { tag: "W17", wall: "S", u: -27.835, y0: 2.44, w: 42.4, h: 83.5, cols: [1], rows: [1], sys: "SF" },
   // Level 1 overhead door under the open bays (SOUTH_L1_OPEN)
   { tag: "OHD", wall: "S", u: SOUTH_L1_OPEN.ohd.u, y0: 0, w: SOUTH_L1_OPEN.ohd.w, h: SOUTH_L1_OPEN.ohd.h, cols: eq(3), rows: eq(5), sys: "WW" },
+  // Level 1 overhead door, grid 1-3 west (WEST_L1)
+  { tag: "OHD", wall: "W", u: WEST_L1.ohd.u, y0: 0, w: WEST_L1.ohd.w, h: WEST_L1.ohd.h, cols: eq(3), rows: eq(5), sys: "WW" },
+  // A401 Level 3 overhead door (WEST_L3)
+  {
+    tag: "OHD",
+    wall: "W",
+    u: WEST_L3.ohd.u,
+    y0: WEST_L3.ohd.y[0],
+    w: WEST_L3.ohd.w,
+    h: (WEST_L3.ohd.y[1] - WEST_L3.ohd.y[0]) * 12,
+    cols: eq(3),
+    // listed top to bottom: five glazed rows sharing what's above the panel
+    rows: [...eq(5).map(() => (WEST_L3.ohd.y[1] - WEST_L3.ohd.y[0] - WEST_L3.ohd.panel) / 5), WEST_L3.ohd.panel],
+    panelRows: 1,
+    sys: "WW",
+  },
   // ---- stair tower, south face (the elevation tags WW10 / WW11 the other way
   // round from the frame sheets; built at the drawn sizes)
   { tag: "WW10", wall: "ST", u: -3.22, y0: 52.0, w: 48, h: 96, cols: [1], rows: [1], sys: "WW" },
@@ -1509,6 +1616,68 @@ export type BrickFacade = {
   courseOrigin?: { u: number; y: number };
 };
 export const BRICK_FACADES: BrickFacade[] = [
+  {
+    // A401 grid 1-3, Level 1 (WEST_L1): 3D tan brick around the overhead door
+    // (a window of this facade), the storefront door and the corrugated with
+    // its sills
+    name: "west, grid 1-3, Level 1",
+    wall: "W",
+    u: WEST_L1.bay13,
+    y: WEST_L1.y,
+    seed: 101,
+    infill: [],
+    openings: [
+      // the doors down to grade: only the slab under them (no brick course
+      // top in the floor's plane)
+      { u: WEST_L1.door.u, y: [WEST_L1.y[0], WEST_L1.door.y[1]] },
+      { u: [WEST_L1.ohd.u - WEST_L1.ohd.w / 24, WEST_L1.ohd.u + WEST_L1.ohd.w / 24], y: [WEST_L1.y[0], 0] },
+      ...WEST_L1.corrugated.map((u) => ({ u, y: [WEST_L1.sillTop - STONE_SILL.h, WEST_L1.head] as [number, number] })),
+    ],
+  },
+  {
+    // A401 grid 3-4, Level 1 (WEST_L1)
+    name: "west, grid 3-4, Level 1",
+    wall: "W",
+    u: WEST_L1.bay34,
+    y: WEST_L1.y,
+    seed: 103,
+    infill: [],
+  },
+  {
+    // A401 grid 4-5, Level 1 (WEST_L1_SF): brick above the storefront, which
+    // fills the bay below its head; open to grade under it (the slab only)
+    name: "west, grid 4-5, Level 1",
+    wall: "W",
+    u: WEST_L1_SF.u,
+    y: WEST_L1.y,
+    seed: 105,
+    infill: [],
+    openings: [{ u: WEST_L1_SF.u, y: [WEST_L1.y[0], WEST_L1_SF.y[1]] }],
+  },
+  // A401 above the concrete band (WEST_CONCRETE): brick to the roof slab
+  ...WEST_CONCRETE.bays.map(
+    (u, i): BrickFacade => ({ name: `west, bay ${i + 1}, top brick`, wall: "W", u, y: WEST_CONCRETE.brickAbove, seed: 131 + i, infill: [] }),
+  ),
+  // A401 Levels 2-4 (WEST_UPPER): CMU, then brick, in each bay
+  ...WEST_UPPER.bays.flatMap((u, i): BrickFacade[] => {
+    const grid13 = i === 0;
+    return [
+      { name: `west, bay ${i + 1}, CMU`, wall: "W", u, y: WEST_UPPER.cmu, seed: 111 + i, infill: [], unit: "cmu" },
+      {
+        name: `west, bay ${i + 1}, brick`,
+        wall: "W",
+        u,
+        y: WEST_UPPER.brick,
+        seed: 121 + i,
+        infill: [],
+        openings: grid13
+          ? [
+              ...WEST_L3.corrugated.map((c) => ({ u: c, y: [WEST_L3.sillTop - STONE_SILL.h, WEST_L3.head] as [number, number] })),
+            ]
+          : [],
+      },
+    ];
+  }),
   {
     // A403 grids 6-9, Levels 1-3: from the stair tower to the NE corner column
     // up to the underside of the roof edge slab (Collin 2026-11-27); the
@@ -1703,6 +1872,9 @@ export type DrawingErase = {
   u: [number, number];
   y: [number, number];
   fill?: string;
+  // repaint the drawn glazing there with the wall beside it (as under the 3D
+  // windows) instead of clearing or filling flat
+  repaint?: boolean;
 };
 export const DRAWING_ERASES: DrawingErase[] = [
   // the strip window the south sheet draws above the entry vestibule's roof,
@@ -1724,4 +1896,11 @@ export const DRAWING_ERASES: DrawingErase[] = [
   // the Level 6 South Deck's parapet, now 3D brick (DECK_PARAPET)
   { name: "deck parapet, east face", sheet: "east", u: [GX.g2 - 0.2, SOUTH_DECK.x[1]], y: [SOUTH_DECK_EDGE.y[1], DECK_CURB_TOP] },
   { name: "deck parapet, south face", sheet: "south", u: [SOUTH_DECK.z[0], GZ.B + 0.2], y: [SOUTH_DECK_EDGE.y[1], DECK_CURB_TOP] },
+  // the west concrete band, now 3D (WEST_CONCRETE)
+  {
+    name: "west concrete band",
+    sheet: "west",
+    u: [WEST_CONCRETE.bays[0][0], WEST_CONCRETE.bays[2][1]],
+    y: WEST_CONCRETE.y,
+  },
 ];

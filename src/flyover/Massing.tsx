@@ -8,6 +8,7 @@ import { EastDoorBay, EAST_DOOR_BAY_CUT } from "./EastDoorBay";
 import { DRAWING_PROUD, MAIN_CORE_POCKETS, PRECAST_POCKETS, TOWER_POCKETS } from "./windowGeometry";
 import { Windows } from "./Windows";
 import { BrickFacades } from "./BrickFacades";
+import { WestConcrete } from "./WestConcrete";
 import { EntryVestibule } from "./EntryVestibule";
 import { worldUV } from "./uv";
 import {
@@ -1198,6 +1199,7 @@ export const Massing: React.FC = () => (
     <Prism poly={WING_CORE_POLY} y0={0} y1={H_WING_CORE} color={C.brick} holes={WELL_HOLES} />
     <Windows />
     <BrickFacades />
+    <WestConcrete />
     {/* concrete wall columns (pilasters), all faces: PIERS in plan.ts */}
     {PIERS.map((p) => (
       <Prism key={p.name} poly={p.poly} y0={p.y0} y1={p.top} color={C.concrete} />

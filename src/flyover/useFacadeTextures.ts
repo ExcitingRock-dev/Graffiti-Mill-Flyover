@@ -7,7 +7,7 @@ import {
 } from "remotion";
 import * as THREE from "three";
 import { CUTS } from "./geometry";
-import { BRICK_SHEET_CLEARS, SHEET_FILLS, SHEET_HOLES, SheetHole, SheetName } from "./windowGeometry";
+import { BRICK_SHEET_CLEARS, SHEET_FILLS, SHEET_HOLES, SHEET_REPAINTS, SheetHole, SheetName } from "./windowGeometry";
 
 export type CutKey = keyof typeof CUTS;
 export type FacadeTextures = Record<CutKey, THREE.Texture>;
@@ -69,8 +69,15 @@ const editCut = (key: CutKey, img: CanvasImageSource & { width: number; height: 
   if (!g) throw new Error("no 2d context");
   g.drawImage(img, 0, 0);
   const holes = SHEET_HOLES.filter((h) => h.sheet === SHEET_OF[key]);
-  const regions = holes
-    .map((h) => holeRect(h, cut.x, cut.y, ERASE_MARGIN))
+  const regions = [
+    ...holes.map((h) => holeRect(h, cut.x, cut.y, ERASE_MARGIN)),
+    ...SHEET_REPAINTS.filter((r) => r.sheet === SHEET_OF[key]).map((r) => ({
+      x0: r.x0 - cut.x,
+      y0: r.y0 - cut.y,
+      x1: r.x1 - cut.x,
+      y1: r.y1 - cut.y,
+    })),
+  ]
     .map((r) => ({
       x0: Math.max(0, Math.floor(r.x0)),
       y0: Math.max(0, Math.floor(r.y0)),

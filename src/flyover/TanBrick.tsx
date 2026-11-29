@@ -113,6 +113,7 @@ const cutHoles = (r: Rect, holes: Rect[]) =>
     (p) => p.u[1] - p.u[0] > 0.02 && p.y[1] - p.y[0] > 0.02,
   );
 
+const BED_INSET = 0.02; // ft, about 1/4"
 export const tanBrickWallBoxes = (s: TanBrickWallSpec): Box[] => {
   const B = s.unit ?? TAN_BRICK;
   const rand = rngFrom(s.seed);
@@ -140,7 +141,13 @@ export const tanBrickWallBoxes = (s: TanBrickWallSpec): Box[] => {
   // mortar bed: from just behind the brick faces to a little past their backs
   const bed = s.bedDepth ?? B.depth + 0.1;
   const m = s.out > 0 ? [s.face - bed, s.face - B.mortarSet] : [s.face + B.mortarSet, s.face + bed];
-  for (const p of cutHoles({ u: s.u, y: s.y }, s.holes ?? []))
+  // it stops BED_INSET short of each opening: cut on the same line as the
+  // bricks, its end faces would share their plane at the jambs and flicker
+  const bedHoles = (s.holes ?? []).map((h) => ({
+    u: [h.u[0] - BED_INSET, h.u[1] + BED_INSET] as Range,
+    y: [h.y[0] - BED_INSET, h.y[1] + BED_INSET] as Range,
+  }));
+  for (const p of cutHoles({ u: s.u, y: s.y }, bedHoles))
     boxes.push(place(p.u, p.y, m as Range, new THREE.Color(B.mortar)));
   return boxes;
 };

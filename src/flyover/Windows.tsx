@@ -21,10 +21,13 @@ const REVEAL: Record<string, string> = {
   brick: COL.brickReveal,
   precast: COL.precastReveal,
   tower: "#e4e3de",
+  concrete: "#bebdb8",
 };
 // reveal returns: deep into the wall behind the drawings on brick; on the
 // precast and tower solids exactly the pocket's extra width
-const REVEAL_W: Record<string, number> = { brick: 0.25, precast: 0.05, tower: 0.05 };
+const REVEAL_W: Record<string, number> = { brick: 0.25, precast: 0.05, tower: 0.05, concrete: 0.25 };
+// walls whose 3D face stands in front of the returns (keep them a hair behind it)
+const behindFace = (setting: string) => setting === "brick" || setting === "concrete";
 const FLASH_T = 0.05;
 const FLASH_LIFT = 0.01;
 
@@ -66,6 +69,11 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   for (const m of mullionRanges(ga[0], ga[1], w.cols, s)) box(m, gy, fd, frame);
   for (const m of mullionRanges(gy[0], gy[1], [...w.rows].reverse(), s)) box(ga, m, fd, frame);
   p.glass.push({ x: ga, y: gy, z: [dep.glass - 0.02, dep.glass + 0.02], color: c(COL.glass) });
+  // solid bottom panels: in the glass's plane, a little thicker so they cover it
+  if (w.panelRows) {
+    const hs = mullionRanges(gy[0], gy[1], [...w.rows].reverse(), s);
+    box(ga, [gy[0], hs[w.panelRows - 1][0]], [dep.glass - 0.03, dep.glass + 0.03], c(COL.panel));
+  }
 
   if (setting === "interior") return;
   // the wall returning at the jambs and head, and the sill under the flashing
@@ -75,7 +83,7 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   const inBrick = brickFacadeOf(w) !== null;
   // in a 3D CMU facade the returns are block gray (Collin 2026-11-28)
   const inCmu = brickFacadeOf(w)?.unit === "cmu";
-  const front = inBrick ? dep.face - TAN_BRICK.mortarSet - 0.01 : setting === "brick" ? dep.face - 0.01 : dep.face;
+  const front = inBrick ? dep.face - TAN_BRICK.mortarSet - 0.01 : behindFace(setting) ? dep.face - 0.01 : dep.face;
   const rd: Range = [dep.back, front];
   const rev = c(inCmu ? CMU_BLOCK.reveal : REVEAL[setting]);
   // a jamb on a column has the column's side for its return (Collin
@@ -86,6 +94,12 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   box([a0, a1], [y1, y1 + rw], rd, rev);
   // on a stone sill (BrickFacades.tsx) there is no wash or flashing
   if (inBrick && w.stoneSill) return;
+  // in exposed concrete the sill is concrete too: no wash, no flashing
+  // (Collin 2026-11-28)
+  if (setting === "concrete") {
+    box([a0, a1], [y0 - rw, y0], rd, rev);
+    return;
+  }
   box([a0, a1], [y0 - rw, y0 - FLASH_T], rd, setting === "brick" ? c(COL.wash) : rev);
   // sill flashing from the frame out past the face, with a drip
   const flash = c(COL.flashing);
@@ -141,11 +155,13 @@ const roundParts = (w: WindowSpec, p: Parts) => {
     [-e, cy + e],
   ]);
   fill.holes.push(circle(0, cy, R));
-  const front = setting === "brick" ? dep.face - 0.01 : dep.face;
+  const front = behindFace(setting) ? dep.face - 0.01 : dep.face;
   const fg = extrude(fill, [dep.back - 0.6, front]);
   if (setting === "tower") p.fillers.push(fg);
   else p.shapes.push({ geo: fg, color: REVEAL[setting] });
-  // a short sill flashing tick under the circle's bottom
+  // a short sill flashing tick under the circle's bottom (none in exposed
+  // concrete, Collin 2026-11-28)
+  if (setting === "concrete") return;
   const flash = c(COL.flashing);
   const tip = dep.face + dep.sillProud;
   p.boxes.push({ x: [-0.35 * R, 0.35 * R], y: [cy - R - FLASH_T, cy - R + 0.02], z: [dep.back + 0.05, tip], color: flash });
