@@ -82,7 +82,7 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   // joints, so the brick ends show at the jambs
   // (the wing's west wall is all 3D brick too, WingWestBrick: its returns
   // met the brick's ends in one plane and flickered, Collin 2026-11-29)
-  const inBrick = brickFacadeOf(w) !== null || w.wall === "WW";
+  const inBrick = brickFacadeOf(w) !== null || w.wall === "WW" || w.wall === "NW";
   // in a 3D CMU facade the returns are block gray (Collin 2026-11-28)
   const inCmu = brickFacadeOf(w)?.unit === "cmu";
   const front = inBrick ? dep.face - TAN_BRICK.mortarSet - 0.01 : behindFace(setting) ? dep.face - 0.01 : dep.face;

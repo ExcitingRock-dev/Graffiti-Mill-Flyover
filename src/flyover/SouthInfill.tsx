@@ -48,7 +48,7 @@ const GAP = 0.005;
 // door: an HM door's frame (z, and its head) cut through the panel and sill;
 // sillBack: how far in the sill runs if not to the wall line (to a storefront
 // frame set deeper)
-const CorrugatedInfill: React.FC<{
+export const CorrugatedInfill: React.FC<{
   z: Range;
   y: Range;
   returns: [boolean, boolean];

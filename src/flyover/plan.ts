@@ -387,6 +387,17 @@ export const WING_WEST_BRICK = {
   // (Collin 2026-11-29)
   bottom: 0,
 };
+// The wing's north wall (2/A402, x = grid 13) in 3D the same way (Collin
+// 2026-11-29): concrete to 100'-0", tan brick from there to the parapet cap
+// (over the columns from their tops), the roof's brick parapet open where
+// the north stair steps onto the roof (NORTH_STAIR_GAP), and a corrugated
+// steel panel in the small square opening (measured on the sheet: its
+// inside, z -50.30 to -47.93, 12.11' to 14.55'). Elevation coordinates u
+// (= z), as the windows.
+export const WING_NORTH_BRICK = {
+  seed: 161,
+  corrugated: { u: [-50.3, -47.93] as [number, number], y: [12.11, 14.55] as [number, number] },
+};
 const unit = (a: XZ, b: XZ): XZ => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
@@ -1985,6 +1996,8 @@ export const DRAWING_ERASES: DrawingErase[] = [
   // the wing's west wall, now 3D brick and CMU to the parapet cap
   // (WING_WEST_BRICK; Collin 2026-11-29)
   { name: "wing west wall", sheet: "west", u: [GX.g9, GX.g13], y: [GRADE, WING_ROOF.cap] },
+  // and its north wall (WING_NORTH_BRICK)
+  { name: "wing north wall", sheet: "north", u: [WING_WEST.z13, WING_EAST.z13], y: [GRADE, WING_ROOF.cap] },
   // the strip window the south sheet draws above the entry vestibule's roof,
   // where it lands on the stair tower's south side: not there (Collin 2026-11-27)
   { name: "tower south, above the vestibule roof", sheet: "south", u: [GZ.B + 0.05, 0.4], y: [9.5, 12.5] },

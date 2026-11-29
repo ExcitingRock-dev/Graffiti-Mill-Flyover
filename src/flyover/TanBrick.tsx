@@ -93,6 +93,12 @@ export type TanBrickWallSpec = {
   // where the brick grid starts: a course line, and a head joint of the
   // unshifted courses (default the wall's bottom-left corner)
   origin?: { u: number; y: number };
+  // a toothed corner at an end (Collin 2026-11-29: "we should see the butt
+  // ends & partial bricks"): in the courses of one parity the wall runs on to
+  // `own` (the other wall's face; its brick ends show there, no joint), in
+  // the others it stops at `behind` (behind the other wall's bricks, which
+  // run through those courses), leaving a cut brick
+  corners?: { end: 0 | 1; own: number; behind: number; parity: 0 | 1 }[];
 };
 
 type Rect = { u: Range; y: Range };
@@ -128,13 +134,24 @@ export const tanBrickWallBoxes = (s: TanBrickWallSpec): Box[] => {
     const y0 = Math.max(s.y[0], o.y + k * B.h);
     const y1 = Math.min(s.y[1], o.y + (k + 1) * B.h);
     if (y1 - y0 < B.joint * 2) continue;
-    const u00 = o.u - (((k % 2) + 2) % 2) * (B.w / 2);
-    for (let u = u00 - Math.ceil((u00 - s.u[0]) / B.w) * B.w; u < s.u[1]; u += B.w) {
-      const a = Math.max(s.u[0], u);
-      const b = Math.min(s.u[1], u + B.w);
+    const par = ((k % 2) + 2) % 2;
+    const u00 = o.u - par * (B.w / 2);
+    // this course's ends, and whether each is a corner it runs through
+    const ue: Range = [s.u[0], s.u[1]];
+    const flush = [false, false];
+    for (const c of s.corners ?? []) {
+      const own = par === c.parity;
+      ue[c.end] = own ? c.own : c.behind;
+      flush[c.end] = own;
+    }
+    for (let u = u00 - Math.ceil((u00 - ue[0]) / B.w) * B.w; u < ue[1]; u += B.w) {
+      const a = Math.max(ue[0], u);
+      const b = Math.min(ue[1], u + B.w);
       if (b - a < 0.12) continue;
       const color = tanBrickShade(rand, B);
-      for (const p of cutHoles({ u: [a + B.joint / 2, b - B.joint / 2], y: [y0 + B.joint / 2, y1 - B.joint / 2] }, s.holes ?? []))
+      const a2 = flush[0] && a === ue[0] ? a : a + B.joint / 2;
+      const b2 = flush[1] && b === ue[1] ? b : b - B.joint / 2;
+      for (const p of cutHoles({ u: [a2, b2], y: [y0 + B.joint / 2, y1 - B.joint / 2] }, s.holes ?? []))
         boxes.push(place(p.u, p.y, unitDepth, color));
     }
   }
@@ -147,7 +164,11 @@ export const tanBrickWallBoxes = (s: TanBrickWallSpec): Box[] => {
     u: [h.u[0] - BED_INSET, h.u[1] + BED_INSET] as Range,
     y: [h.y[0] - BED_INSET, h.y[1] + BED_INSET] as Range,
   }));
-  for (const p of cutHoles({ u: s.u, y: s.y }, bedHoles))
+  // at a toothed corner it stops just inside the corner's face (a joint
+  // there), where the bricks running through cover it
+  const bu: Range = [s.u[0], s.u[1]];
+  for (const c of s.corners ?? []) bu[c.end] = c.own + (c.end === 0 ? B.mortarSet : -B.mortarSet);
+  for (const p of cutHoles({ u: bu, y: s.y }, bedHoles))
     boxes.push(place(p.u, p.y, m as Range, new THREE.Color(B.mortar)));
   return boxes;
 };

@@ -1420,8 +1420,8 @@ const WingRoofGuard: React.FC = () => (
       return (
         <group key={i}>
           {wall.slice(0, -1).map((a, j) => {
-            // the west wall's parapet is 3D brick (WingWestBrick)
-            if (i === 0 && j === 0) return null;
+            // the west and north walls' parapets are 3D brick (WingWallBrick)
+            if ((i === 0 && j <= 1) || (i === 1 && j === 0)) return null;
             const b = wall[j + 1];
             const len = Math.hypot(b[0] - a[0], b[1] - a[1]) + WING_ROOF.parapetT;
             return (
