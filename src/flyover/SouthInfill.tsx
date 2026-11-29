@@ -19,6 +19,8 @@ import {
   WEST_L1_RETURN,
   WEST_L1_SF,
   WEST_L3,
+  WEST_HM_DOORS,
+  WING_WEST,
 } from "./plan";
 import { BoxXYZ, C as PALETTE } from "./Massing";
 import { DRAWING_PROUD } from "./windowGeometry";
@@ -480,6 +482,32 @@ const WestL3: React.FC = () => {
 
 const L1 = SOUTH_L1;
 const L2 = SOUTH_L2;
+// the HM doors onto the west ramp's landing (WEST_HM_DOORS): ST4-1A in the
+// New Precast Structure's west wall (GZ.K), 102A in the wing's oblique wall,
+// set along it from its grid-9 end
+const HD = WEST_HM_DOORS;
+const WING_DIR = (() => {
+  const dx = GX.g13 - GX.g9, dz = WING_WEST.z13 - WING_WEST.z9;
+  const l = Math.hypot(dx, dz);
+  return [dx / l, dz / l] as [number, number];
+})();
+const WestHMDoors: React.FC = () => {
+  // along the wing wall from its grid-9 end, for an elevation x
+  const s = (x: number) => (x - GX.g9) / WING_DIR[0];
+  return (
+    <group>
+      <OnWallW>
+        <HMDoor u={flip(HD.st41a.u)} y={HD.st41a.y} hinge={HD.st41a.hinge} core={GZ.K - HD.proud} />
+      </OnWallW>
+      <group position={[GX.g9, 0, WING_WEST.z9]} rotation={[0, -Math.atan2(WING_DIR[1], WING_DIR[0]), 0]}>
+        <OnWallW>
+          <HMDoor u={flip([s(HD.d102a.u[0]), s(HD.d102a.u[1])])} y={HD.d102a.y} hinge={HD.d102a.hinge} core={-HD.proud} />
+        </OnWallW>
+      </group>
+    </group>
+  );
+};
+
 export const SouthInfill: React.FC = () => (
   <group>
     {/* Level 4: overhead door to the column, down beside door 400 to a
@@ -516,5 +544,6 @@ export const SouthInfill: React.FC = () => (
     <WestL1 />
     <WestL1SF />
     <WestL3 />
+    <WestHMDoors />
   </group>
 );

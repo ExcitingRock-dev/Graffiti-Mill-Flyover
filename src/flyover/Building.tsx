@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { CUTS, FACE_TONE, PANELS, PX_PER_FT, Panel } from "./geometry";
 import { Massing } from "./Massing";
 import { Foundation } from "./Foundation";
+import { WestRamp } from "./WestRamp";
+import { BUILDING_LIFT } from "./plan";
 import type { FacadeTextures } from "./useFacadeTextures";
 
 // outward direction (x, z) of each face: a panel is pushed proud along its wall
@@ -84,9 +86,11 @@ const FacadePanel: React.FC<{ panel: Panel; base: THREE.Texture }> = ({
 export const Building: React.FC<{ textures: FacadeTextures }> = ({
   textures,
 }) => (
-  <group>
+  // plan coordinates have Level 1 at 0; the world's 0 is the parking lot
+  <group position={[0, BUILDING_LIFT, 0]}>
     <Massing />
     <Foundation />
+    <WestRamp />
     {PANELS.map((p) => (
       <FacadePanel key={p.name} panel={p} base={textures[p.cut]} />
     ))}

@@ -1,6 +1,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { PARKING_ELEVATION } from "../src/flyover/plan";
 
 // ---- Tunables (feet, seconds, radians) -------------------------------------
 export const NAV = {
@@ -9,7 +10,7 @@ export const NAV = {
   lookPerPx: 0.0035, // left-drag sensitivity
   zoomStep: 0.18, // each wheel notch moves this fraction of the way to the cursor point
   maxPitch: THREE.MathUtils.degToRad(89),
-  levelOneElevation: 100, // drawing elevation of y = 0 (Level 1 = 100'-0")
+  groundElevation: PARKING_ELEVATION, // drawing elevation of y = 0 (parking lot, 97'-1")
 };
 
 export type View = { name: string; pos: [number, number, number]; look: [number, number, number] };
@@ -198,7 +199,7 @@ export const FlyControls: React.FC<{ onReadout: Readout }> = ({ onReadout }) => 
       lastReadout.current = state.clock.elapsedTime;
       const deg = (THREE.MathUtils.radToDeg(-yaw.current) % 360 + 360) % 360;
       onReadout(
-        `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ·  elev ${(p.y + NAV.levelOneElevation).toFixed(1)}'  ·  heading ${deg.toFixed(0)}°  pitch ${THREE.MathUtils.radToDeg(pitch.current).toFixed(0)}°`,
+        `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ·  elev ${(p.y + NAV.groundElevation).toFixed(1)}'  ·  heading ${deg.toFixed(0)}°  pitch ${THREE.MathUtils.radToDeg(pitch.current).toFixed(0)}°`,
       );
     }
   });

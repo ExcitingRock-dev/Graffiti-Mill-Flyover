@@ -7,6 +7,7 @@ import { SpeakeasyWall } from "./SpeakeasyWall";
 import { EastDoorBay, EAST_DOOR_BAY_CUT } from "./EastDoorBay";
 import { DRAWING_PROUD, MAIN_CORE_POCKETS, PRECAST_POCKETS, TOWER_POCKETS } from "./windowGeometry";
 import { Windows } from "./Windows";
+import { TubeGuard } from "./TubeGuard";
 import { BrickFacades } from "./BrickFacades";
 import { WestConcrete } from "./WestConcrete";
 import { EntryVestibule } from "./EntryVestibule";
@@ -23,6 +24,7 @@ import {
   speakeasyPocket,
   CONCRETE_ROOF,
   DECKS,
+  FINISH_GRADE,
   FRAME,
   FRAME_L2_OPEN,
   Flight,
@@ -316,8 +318,9 @@ export const Railing: React.FC<{
   path: XZ[];
   y: number;
   h?: number;
-  kind?: "panel" | "rail" | "slats";
+  kind?: "panel" | "rail" | "slats" | "tube";
 }> = ({ path, y, h = 3.5, kind = "panel" }) => {
+  const base = useMemo(() => path.map(([x, z]) => [x, y, z] as [number, number, number]), [path, y]);
   const segs = useMemo(() => {
     const out: { cx: number; cz: number; len: number; rot: number }[] = [];
     for (let i = 0; i < path.length - 1; i++) {
@@ -333,6 +336,7 @@ export const Railing: React.FC<{
     }
     return out;
   }, [path]);
+  if (kind === "tube") return <TubeGuard base={base} h={h} />;
   return (
     <group>
       {segs.map((s, i) => (
@@ -1263,8 +1267,10 @@ export const Massing: React.FC = () => (
     {/* Decks with black guards */}
     {DECKS.map((d) => (
       <group key={d.name}>
-        <Slab poly={d.poly} y={d.y} t={1.2} color={C.deck} />
-        {d.rail ? <Railing path={d.rail} y={d.y} /> : null}
+        {/* the Level 1 decks stand on the parking lot: solid down to 97'-1"
+            (Collin 2026-11-29); the raised ones are 1'-2" slabs */}
+        <Slab poly={d.poly} y={d.y} t={d.y <= 0 ? d.y - FINISH_GRADE : 1.2} color={C.deck} />
+        {d.rail ? <Railing path={d.rail} y={d.y} kind={d.y <= 0 ? "tube" : undefined} /> : null}
       </group>
     ))}
 

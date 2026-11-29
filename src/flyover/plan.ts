@@ -304,6 +304,69 @@ const GRADE = -1.2; // where the facade drawings stop
 // walkways down to it show; the concrete foundation and the columns run down
 // to it (Collin 2026-11-28)
 export const FINISH_GRADE = -35 / 12;
+// World datum (Collin 2026-11-28: "set y to 97'1\"", parking lot level): the
+// scene's y = 0 is the parking lot. Everything in this file stays measured from
+// Level 1 (100'-0" = 0); <Building> is lifted by BUILDING_LIFT to sit on it.
+export const BUILDING_LIFT = -FINISH_GRADE;
+export const PARKING_ELEVATION = 100 + FINISH_GRADE; // 97'-1", the drawing elevation of world y = 0
+// 1/A100: the poured concrete ramp along the wing's oblique west wall
+// (Collin 2026-11-29). From the parking lot (97'-1") between grids 12 and 13
+// it slopes up north (~1:20) to 100'-0", then runs level past door 102A to
+// Stair 4's door ST4-1A. Its outer edge parallels the wall, 6'-0" out (the
+// plan's line, carried straight on past grid 9 in front of Stair 4).
+export const WEST_RAMP = {
+  width: 6,
+  xLandingEnd: 109.8, // the level landing's north end, past ST4-1A
+  xTop: 134.6, // where the slope meets the landing
+  xFoot: 193.5, // at the parking lot, between grids 12 and 13
+  top: 0, // 100'-0"
+};
+// the ramp's handrail (Collin 2026-11-29): up its outer edge from near the
+// foot, turning in at the landing's north end to die into Stair 4's wall just
+// past door ST4-1A. Black steel pipe on posts, a mid rail between.
+// steps down from the L1 south deck to the parking lot (Collin 2026-11-29):
+// off the deck's east edge (x GX.g2) where it stands 4'-3" past the west
+// deck, in that notch beside the west deck's face; concrete like the decks,
+// 5 risers of 7" (100'-0" to 97'-1") on 11" treads; a handrail on the open
+// (south) side, continuing the deck guard's line, 12" past the bottom riser
+export const SW_DECK_STEPS = {
+  x0: 16.07, // GX.g2, the top nosing
+  z: [-72, -67.7] as [number, number],
+  risers: 5,
+  tread: 11 / 12,
+  rail: { ext: 1.0, landPost: 3 / 12 }, // the guard runs 12" past the bottom riser; the slope lands on a post 3" off its toe
+};
+// the Level 1 deck guards and the deck steps' guard (TubeGuard.tsx; Collin
+// 2026-11-29): 2" round tube top rail and posts, a 2" tube bottom rail 3"
+// above the concrete (open beneath), small horizontal steel slats between
+export const TUBE_GUARD = {
+  color: "#1c1b1a",
+  d: 2 / 12,
+  h: 3.5, // top of the top rail above the walking surface
+  bottom: 3 / 12, // least clear under the bottom rail (it rises to keep the slat gaps equal)
+  slat: { h: 0.75 / 12, t: 0.25 / 12, gap: 3 / 12 }, // 3/4" bars, 3" clear (Collin 2026-11-29)
+  postEvery: 6,
+};
+export const WEST_RAMP_RAIL = {
+  xStart: 192.5, // a foot up the slope from the ramp's foot
+  xTurn: 111.0, // ~1' past ST4-1A's north jamb (112.11)
+  inset: 0.25, // in from the ramp's outer edge
+  h: 3.0, // top of rail above the walking surface (36")
+  mid: 1.5,
+  pipe: 1.9 / 12, // 1 1/2" pipe, OD
+  postEvery: 5,
+};
+// the black HM doors onto the ramp's landing (HM_DOOR; Collin 2026-11-29),
+// frame outlines measured on A401; both hinged on the right seen from outside
+// (1/A100 swings). ST4-1A replaces the elevation's small window there: from
+// that window's head down to the landing.
+export const WEST_HM_DOORS = {
+  st41a: { u: [112.11, 115.9] as [number, number], y: [0, 7.11] as [number, number], hinge: "right" as const },
+  d102a: { u: [126.37, 130.14] as [number, number], y: [0, 7.19] as [number, number], hinge: "right" as const },
+  // they stand this far out from the drawing plane, so the leaf reads in
+  // front of the drawn door
+  proud: 2.5 / 12,
+};
 const unit = (a: XZ, b: XZ): XZ => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
@@ -341,7 +404,7 @@ const cornerPier = (name: string, v: XZ, uA: XZ, uB: XZ, w: number, y0: number, 
   return { name, y0, top, poly: [P(0, 0, e, e), P(w, 0, e, 0), P(w, w, 0, 0), P(0, w, 0, e)] };
 };
 
-const wingWestZ = (x: number) =>
+export const wingWestZ = (x: number) =>
   WING_WEST.z9 + ((x - GX.g9) * (WING_WEST.z13 - WING_WEST.z9)) / (GX.g13 - GX.g9);
 const WING_W_IN = unit([GX.g13, WING_WEST.z13], [GX.g9, WING_WEST.z9]); // NW corner -> grid 9
 const WING_W_OUT: XZ = [-WING_W_IN[1], WING_W_IN[0]]; // outward, toward -z
@@ -1037,8 +1100,10 @@ export const STAIR = { riser: 0.6, guard: 3.5 };
 const L2 = H.l2; // 112'-0"
 const TURN_Y = 7.95; // turn landing: rise split by the two flights' runs
 export const STAIRS: Flight[] = [
-  // outer flight: grade at x 192.5 up toward true south to the turn landing
-  { from: [192.5, 0, -66.8], to: [176.8, TURN_Y, -66.8], width: 4.6 },
+  // outer flight: the parking lot (97'-1", FINISH_GRADE) at x 192.5 up toward
+  // true south to the turn landing; steeper than first drawn, as 1/A401 shows
+  // it (Collin 2026-11-29)
+  { from: [192.5, FINISH_GRADE, -66.8], to: [176.8, TURN_Y, -66.8], width: 4.6 },
   // inner flight, against the wall: turn landing up toward true north to L2
   { from: [175.7, TURN_Y, -61.4], to: [184.2, L2, -61.4], width: 4.2 },
   // north face flight: L2 landing up to the wing roof (A102 L3 "DN")
@@ -1490,7 +1555,8 @@ export const WINDOWS: WindowSpec[] = [
   { tag: "W4", wall: "WW", u: 127.455, y0: 13.73, w: 172.7, h: 92.8, cols: eq(3), rows: [62, 23.4], sys: "SF" },
   { tag: "W3", wall: "WW", u: 145.62, y0: 13.73, w: 120, h: 92.8, cols: eq(2), rows: [62, 23.4], sys: "SF" },
   { tag: "W2", wall: "WW", u: 155.57, y0: 13.73, w: 71.5, h: 62.3, cols: eq(2), rows: [1], sys: "SF" },
-  { tag: "W1", wall: "WW", u: 150.175, y0: 2.4, w: 119.4, h: 86.6, cols: eq(3), rows: [60, 20], sys: "SF" },
+  // W1 down to 100'-0" (Collin 2026-11-29)
+  { tag: "W1", wall: "WW", u: 150.175, y0: 0, w: 119.4, h: 86.6 + 2.4 * 12, cols: eq(3), rows: [60, 20], sys: "SF" },
   { tag: "NIS", wall: "WW", u: 174.415, y0: 13.73, w: 152.5, h: 92.8, cols: eq(3), rows: [62, 23.4], sys: "SF", nis: true },
 
   // ---- true south, main face (sheet 200 left)

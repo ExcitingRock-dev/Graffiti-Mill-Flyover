@@ -69,11 +69,11 @@ const App: React.FC = () => {
         <fog attach="fog" args={[PAPER_GROUND, 700, 1900]} />
         <ambientLight intensity={1.6} />
         <directionalLight position={[-200, 400, 300]} intensity={1.4} />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[110, -1.2, -30]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[110, 0, -30]}>
           <planeGeometry args={[4000, 4000]} />
           <meshBasicMaterial color={PAPER_GROUND} />
         </mesh>
-        <gridHelper args={[1200, 60, GRID_LINE, GRID_LINE]} position={[110, -1.1, -30]} />
+        <gridHelper args={[1200, 60, GRID_LINE, GRID_LINE]} position={[110, 0.1, -30]} />
         <ExportGlb>
           <Building textures={textures} />
         </ExportGlb>
