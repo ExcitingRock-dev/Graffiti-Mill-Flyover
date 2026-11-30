@@ -36,7 +36,9 @@ const MiterTube: React.FC<{ a: V3; b: V3; na?: N3; nb?: N3 }> = ({ a, b, na, nb 
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
     const ax = B.clone().sub(A).normalize();
     const e1 = new THREE.Vector3().crossVectors(ax, Math.abs(ax.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize();
-    const e2 = new THREE.Vector3().crossVectors(ax, e1);
+    // right-handed (cylinder x, y, z -> e1, ax, e2), so the faces wind
+    // outward; mirrored, the rail showed its far inner wall
+    const e2 = new THREE.Vector3().crossVectors(e1, ax);
     const g = new THREE.CylinderGeometry(G.d / 2, G.d / 2, 1, 16, 1);
     const p = g.getAttribute("position"), n = g.getAttribute("normal");
     const NA = na && new THREE.Vector3(...na), NB = nb && new THREE.Vector3(...nb);
@@ -148,13 +150,24 @@ export const splitAround = (path: XZ[], rects: Rect[]): XZ[][] => {
 // base: points on the walking surface under the guard; posts: indices of base
 // points that get a post (default: every vertex, plus extra posts splitting
 // level runs into panels of at most G.postEvery); postFoot: per post, how far
-// below its base point it runs (to the ground at a stair's foot)
-export const TubeGuard: React.FC<{ base: V3[]; h?: number; posts?: number[]; postFoot?: number[] }> = ({
-  base,
-  h = G.h,
-  posts,
-  postFoot,
-}) => {
+// below its base point it runs (to the ground at a stair's foot); foot: the
+// same for every post not given one (down to the framing under a landing).
+// joinStart / joinEnd: where an end meets another guard on a shared post
+// (Collin 2026-11-29: one clean seam at the miter, the post cut to fit):
+// a point along the other guard (its top rail at the same height) and the
+// top rails miter on the corner's bisector; "post" when the other guard's
+// post stands taller and this rail dies into it. Bottom rails at a join die
+// into the post either way.
+export type Join = XZ | "post" | undefined;
+export const TubeGuard: React.FC<{
+  base: V3[];
+  h?: number;
+  posts?: number[];
+  postFoot?: number[];
+  foot?: number;
+  joinStart?: Join;
+  joinEnd?: Join;
+}> = ({ base, h = G.h, posts, postFoot, foot = 0, joinStart, joinEnd }) => {
   const parts = useMemo(() => {
     const pts = base;
     const topY = h - G.d / 2;
@@ -165,9 +178,13 @@ export const TubeGuard: React.FC<{ base: V3[]; h?: number; posts?: number[]; pos
       const l = Math.hypot(v[0], v[1], v[2]);
       return [v[0] / l, v[1] / l, v[2] / l];
     };
+    const last = pts.length - 1;
     const miter = (i: number): N3 => {
-      if (i <= 0 || i >= pts.length - 1) return undefined;
-      const u = unit(pts[i - 1], pts[i]), w = unit(pts[i], pts[i + 1]);
+      let prev = pts[i - 1], next = pts[i + 1];
+      if (i === 0 && Array.isArray(joinStart)) prev = [joinStart[0], pts[0][1], joinStart[1]];
+      if (i === last && Array.isArray(joinEnd)) next = [joinEnd[0], pts[last][1], joinEnd[1]];
+      if (!prev || !next) return undefined;
+      const u = unit(prev, pts[i]), w = unit(pts[i], next);
       const m = [u[0] + w[0], u[1] + w[1], u[2] + w[2]];
       const l = Math.hypot(m[0], m[1], m[2]);
       return [m[0] / l, m[1] / l, m[2] / l];
@@ -197,10 +214,15 @@ export const TubeGuard: React.FC<{ base: V3[]; h?: number; posts?: number[]; pos
       const ux = (b[0] - a[0]) / L, uz = (b[2] - a[2]) / L, uy = (b[1] - a[1]) / L;
       // inner vertices miter; the free ends run on to the end post's far side
       const ma = miter(i), mb = miter(i + 1);
-      const ea = ma ? 0 : ext, eb = mb ? 0 : ext;
+      // a joined end runs to the shared post's center
+      const ja = i === 0 && joinStart !== undefined, jb = i + 1 === last && joinEnd !== undefined;
+      const ea = ma || ja ? 0 : ext, eb = mb || jb ? 0 : ext;
       const a2: V3 = [a[0] - ux * ea, a[1] - uy * ea, a[2] - uz * ea];
       const b2: V3 = [b[0] + ux * eb, b[1] + uy * eb, b[2] + uz * eb];
-      rails.push([up(a2, topY), up(b2, topY), ma, mb], [up(a2, botY), up(b2, botY), ma, mb]);
+      rails.push(
+        [up(a2, topY), up(b2, topY), ma, mb],
+        [up(a2, botY), up(b2, botY), ja ? undefined : ma, jb ? undefined : mb],
+      );
       for (const y of slatYs) slats.push([up(a, y), up(b, y)]);
       // intermediate posts on level runs when no posts were given
       if (!posts && Math.abs(b[1] - a[1]) < 1e-6) {
@@ -208,7 +230,7 @@ export const TubeGuard: React.FC<{ base: V3[]; h?: number; posts?: number[]; pos
         for (let k = 1; k < n; k++) {
           const t = k / n;
           const p: V3 = [a[0] + (b[0] - a[0]) * t, a[1], a[2] + (b[2] - a[2]) * t];
-          postLines.push([p, up(p, topY)]);
+          postLines.push([up(p, -foot), up(p, topY)]);
         }
       }
     }
@@ -216,9 +238,9 @@ export const TubeGuard: React.FC<{ base: V3[]; h?: number; posts?: number[]; pos
     // posts coped to the top rail (Collin 2026-11-29): run up to the rail's
     // centerline; the rail hides the part inside it, so what shows is the
     // saddle cut nesting the tube
-    at.forEach((i, k) => postLines.push([up(pts[i], -(postFoot?.[k] ?? 0)), up(pts[i], topY)]));
+    at.forEach((i, k) => postLines.push([up(pts[i], -(postFoot?.[k] ?? foot)), up(pts[i], topY)]));
     return { rails, slats, postLines };
-  }, [base, h, posts, postFoot]);
+  }, [base, h, posts, postFoot, foot, joinStart, joinEnd]);
   return (
     <group>
       {parts.rails.map(([a, b, na, nb], i) => (

@@ -4,7 +4,7 @@ import { concreteBumpTexture, concreteTexture } from "./concrete";
 import { C, Solid } from "./Massing";
 import { TubeGuard } from "./TubeGuard";
 import { DRAWING_PROUD } from "./windowGeometry";
-import { FINISH_GRADE, GX, GZ, SW_DECK_STEPS, WEST_RAMP, WEST_RAMP_RAIL, WING_WEST, wingWestZ } from "./plan";
+import { EAST_DECK_STEPS, FINISH_GRADE, GX, GZ, SW_DECK_STEPS, WEST_RAMP, WEST_RAMP_RAIL, WING_WEST, wingWestZ } from "./plan";
 
 // The poured concrete ramp along the wing's west wall (WEST_RAMP, 1/A100):
 // a solid slab on the parking lot, its top level at 100'-0" from Stair 4 to
@@ -88,7 +88,22 @@ export const WestRamp: React.FC = () => {
         <meshLambertMaterial map={map} bumpMap={bump} bumpScale={1.5} />
       </mesh>
       <RampRail />
-      <DeckSteps />
+      {/* off the south deck: down +x, the guard on its z[0] side */}
+      <DeckSteps
+        spec={SW_DECK_STEPS}
+        width={SW_DECK_STEPS.z[1] - SW_DECK_STEPS.z[0]}
+        corner={0}
+        position={[SW_DECK_STEPS.x0, 0, SW_DECK_STEPS.z[0]]}
+        rotY={0}
+      />
+      {/* off the east deck: down +z, the guard on its north (x[1]) side */}
+      <DeckSteps
+        spec={EAST_DECK_STEPS}
+        width={EAST_DECK_STEPS.x[1] - EAST_DECK_STEPS.x[0]}
+        corner={1}
+        position={[EAST_DECK_STEPS.x[1], 0, EAST_DECK_STEPS.z0]}
+        rotY={-Math.PI / 2}
+      />
     </group>
   );
 };
@@ -155,9 +170,18 @@ const RampRail: React.FC = () => {
   );
 };
 
-// SW_DECK_STEPS: concrete steps off the L1 south deck, and their handrail
-const DS = SW_DECK_STEPS;
-const DeckSteps: React.FC = () => {
+// SW_DECK_STEPS / EAST_DECK_STEPS: concrete steps off the L1 deck, and their
+// handrail. Built in a local frame: down +x from the top nosing at x 0, across
+// z 0 to width, the guard on z 0; the group places and turns it.
+type StepSpec = { risers: number; tread: number; rail: { ext: number; landPost: number } };
+const DeckSteps: React.FC<{
+  spec: StepSpec;
+  width: number;
+  corner: 0 | 1; // the side (z 0 or width) where the deck's corner stands above the top tread
+  position: V;
+  rotY: number;
+}> = ({ spec, width, corner, position, rotY }) => {
+  const DS = { ...spec, x0: 0, z: [0, width] as [number, number] };
   const r = -FINISH_GRADE / DS.risers;
   // one solid stepped block (its side profile extruded across the width),
   // so no seams show between the treads (Collin 2026-11-29)
@@ -171,7 +195,7 @@ const DeckSteps: React.FC = () => {
     s.lineTo(DS.x0 + (DS.risers - 1) * DS.tread, FINISH_GRADE);
     s.closePath();
     return new THREE.ExtrudeGeometry(s, { depth: DS.z[1] - DS.z[0], bevelEnabled: false });
-  }, [r]);
+  }, [r, DS.risers, DS.tread, width]);
   // the steps' back edges against the deck's face (a flush seam)
   const backSeam = (a: THREE.Vector3, b: THREE.Vector3) =>
     Math.abs(a.x - DS.x0) < 1e-3 && Math.abs(b.x - DS.x0) < 1e-3 && Math.abs(a.y - b.y) > 1e-3;
@@ -188,13 +212,14 @@ const DeckSteps: React.FC = () => {
     [xLand, yLand, z],
     [xBot + DS.rail.ext, yLand, z],
   ];
+  const zc = DS.z[corner];
   return (
-    <group>
+    <group position={position} rotation={[0, rotY, 0]}>
       <Solid geometry={stepsGeo} color={C.deck} position={[0, 0, DS.z[0]]} omitEdge={backSeam} />
       {/* the deck's real corner, above the top tread (the seam below is left out) */}
       <lineSegments>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[new Float32Array([DS.x0, -r, z, DS.x0, 0, z]), 3]} />
+          <bufferAttribute attach="attributes-position" args={[new Float32Array([DS.x0, -r, zc, DS.x0, 0, zc]), 3]} />
         </bufferGeometry>
         <lineBasicMaterial color={C.line} />
       </lineSegments>

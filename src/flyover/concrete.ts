@@ -26,6 +26,11 @@ export const CONCRETE_LOOKS = {
   westBand: { base: [226, 225, 219], mottles: 320, mottleAlpha: 0.8, speckles: 2400, seed: 5, dashes: 900 },
   // the poured ramp along the wing (WEST_RAMP): light, calm, flat-finished
   ramp: { base: [214, 212, 205], mottles: 260, mottleAlpha: 0.5, speckles: 1400, seed: 6 },
+  // the wing's old floors (WING_INTERIOR): smoothed, worn, almost tan, with
+  // the patchy patina of age and little speckle (Collin 2026-11-29)
+  oldFloor: { base: [200, 184, 154], mottles: 620, mottleAlpha: 1.6, speckles: 500, seed: 7 },
+  // the Tree Box's new cast-in-place basin (TREE_BOX): fresh, even gray
+  basin: { base: [201, 200, 195], mottles: 220, mottleAlpha: 0.5, speckles: 1700, seed: 8 },
 } satisfies Record<string, Look>;
 export type ConcreteLook = keyof typeof CONCRETE_LOOKS;
 

@@ -7,10 +7,11 @@ import { SpeakeasyWall } from "./SpeakeasyWall";
 import { EastDoorBay, EAST_DOOR_BAY_CUT } from "./EastDoorBay";
 import { DRAWING_PROUD, MAIN_CORE_POCKETS, PRECAST_POCKETS, TOWER_POCKETS } from "./windowGeometry";
 import { Windows } from "./Windows";
-import { splitAround, TubeGuard, type Rect } from "./TubeGuard";
+import { splitAround, TubeGuard, type Join, type Rect } from "./TubeGuard";
 import { BrickFacades } from "./BrickFacades";
 import { WestConcrete } from "./WestConcrete";
 import { EntryVestibule } from "./EntryVestibule";
+import { WingInterior } from "./WingInterior";
 import { worldUV } from "./uv";
 import {
   EAST_ROOF_EDGE,
@@ -45,6 +46,8 @@ import {
   GX,
   STAIR,
   STAIR_LANDINGS,
+  STEEL_STAIR,
+  TUBE_GUARD,
   STAIRS,
   DECK_HATCH,
   DECK_STAIRS,
@@ -59,6 +62,7 @@ import {
   MAIN_ROOF_SLAB,
   ENTRY_INNER_CUT,
   SW_DECK_STEPS,
+  EAST_DECK_STEPS,
 } from "./plan";
 
 // ---- Palette (matches tools/colorize.mjs) ----------------------------------
@@ -244,7 +248,10 @@ const Slab: React.FC<{ poly: XZ[]; y: number; t?: number; color: string; omitEdg
 // the short real corner above the top tread
 const near = (u: number, v: number) => Math.abs(u - v) < 1e-3;
 const omitDeckStepsSeam: EdgeOmit = (a, b) =>
-  near(a.x, SW_DECK_STEPS.x0) && near(b.x, SW_DECK_STEPS.x0) && near(a.y, -SW_DECK_STEPS.z[0]) && near(b.y, -SW_DECK_STEPS.z[0]);
+  [
+    [SW_DECK_STEPS.x0, SW_DECK_STEPS.z[0]],
+    [EAST_DECK_STEPS.x[0], EAST_DECK_STEPS.z0], // the east steps fill the corner beside the bump-out
+  ].some(([x, z]) => near(a.x, x) && near(b.x, x) && near(a.y, -z) && near(b.y, -z));
 
 // Welded-wire mesh infill, as drawn on the 402 elevations: one tile = 1 ft of
 // guard, two pickets per foot, a mid rail. Transparent between wires.
@@ -363,7 +370,10 @@ export const Railing: React.FC<{
   y: number;
   h?: number;
   kind?: "panel" | "rail" | "slats" | "tube";
-}> = ({ path, y, h = 3.5, kind = "panel" }) => {
+  foot?: number; // tube posts: how far below y they run
+  joinStart?: Join; // tube: the path's ends meeting another guard (TubeGuard)
+  joinEnd?: Join;
+}> = ({ path, y, h = 3.5, kind = "panel", foot, joinStart, joinEnd }) => {
   // tube guards stop a post's clearance off the walls and piers they meet
   const runs = useMemo(() => (kind === "tube" ? splitAround(path, guardStops(y)) : []), [path, kind, y]);
   const segs = useMemo(() => {
@@ -384,9 +394,20 @@ export const Railing: React.FC<{
   if (kind === "tube")
     return (
       <group>
-        {runs.map((r, i) => (
-          <TubeGuard key={i} base={r.map(([x, z]) => [x, y, z] as [number, number, number])} h={h} />
-        ))}
+        {runs.map((r, i) => {
+          // the joins hold only where a run still starts or ends on the path's end
+          const same = (p: XZ, q: XZ) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
+          return (
+            <TubeGuard
+              key={i}
+              base={r.map(([x, z]) => [x, y, z] as [number, number, number])}
+              h={h}
+              foot={foot}
+              joinStart={same(r[0], path[0]) ? joinStart : undefined}
+              joinEnd={same(r[r.length - 1], path[path.length - 1]) ? joinEnd : undefined}
+            />
+          );
+        })}
       </group>
     );
   return (
@@ -429,50 +450,296 @@ export const Railing: React.FC<{
   );
 };
 
-const StairFlight: React.FC<{ f: Flight }> = ({ f }) => {
+// A steel C channel stringer (STEEL_STAIR.channel) in a flight's local
+// frame (x along the run, y up, z across; climbing toward +x): its top on
+// the nosing line (its web covers the treads' ends, welded to it), cut level
+// on the floor at the foot, and plumb at the bottom riser and at the top,
+// full depth against the landing's framing where the top tread (level with
+// the landing) becomes landing (TopDeck). Its flanges and web, each a band between lines y = x * slope + o,
+// with where each stands across the flight (side +1; the web inside, the
+// flanges' toes at the flight's edge).
+const clipPoly = (pts: [number, number][], keep: (p: [number, number]) => number) => {
+  // keep where keep(p) >= 0 (keep linear in p)
+  const out: [number, number][] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    const kp = keep(p), kq = keep(q);
+    if (kp >= 0) out.push(p);
+    if ((kp >= 0) !== (kq >= 0)) {
+      const t = kp / (kp - kq);
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  }
+  return out;
+};
+const stringerParts = (run: number, rise: number, width: number) => {
+  const S = STEEL_STAIR.channel;
+  const n = Math.max(2, Math.round(Math.abs(rise) / STAIR.riser));
+  const slope = rise / run;
+  const cos = run / Math.hypot(run, rise);
+  const dv = S.d / cos, tfv = S.tf / cos;
+  const top = rise / n; // the nosing line, a riser over from-to
+  const yb = -rise / 2, yt = rise / 2, xr = run / 2;
+  const band = (o0: number, o1: number, w: number) => {
+    const X = run * 2;
+    let pts: [number, number][] = [
+      [-X, -X * slope + o0],
+      [X, X * slope + o0],
+      [X, X * slope + o1],
+      [-X, -X * slope + o1],
+    ];
+    pts = clipPoly(pts, (p) => p[1] - yb);
+    pts = clipPoly(pts, (p) => yt - p[1]);
+    pts = clipPoly(pts, (p) => xr - run / n - p[0]); // at the landing's edge
+    pts = clipPoly(pts, (p) => p[0] + xr); // plumb at the bottom riser too
+    const sh = new THREE.Shape();
+    pts.forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1])));
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false });
+    g.translate(0, 0, -w / 2);
+    return g;
+  };
+  const edge = width / 2;
+  return [
+    { g: band(top - tfv, top, S.bf), z: edge - S.bf / 2 },
+    { g: band(top - dv + tfv, top - tfv, S.tw), z: edge - S.bf + S.tw / 2 },
+    { g: band(top - dv, top - dv + tfv, S.bf), z: edge - S.bf / 2 },
+  ];
+};
+// the treads' half width: to the channels' webs
+const treadHalf = (width: number) => width / 2 - STEEL_STAIR.channel.bf;
+// the guard posts' centers off the flight's centerline: STEEL_STAIR.guardCL
+// in from its edges, on the channels' top flanges
+const guardOff = (width: number) => width / 2 - STEEL_STAIR.guardCL;
+// a landing's rail (given on the deck's edges) moved in to the guard's
+// centerline (STEEL_STAIR.guardCL), mitered at its corners
+const insetRail = (rail: XZ[], poly: XZ[], d: number): XZ[] => {
+  const inside = (x: number, z: number) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, zi] = poly[i], [xj, zj] = poly[j];
+      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  };
+  const n = rail.slice(0, -1).map((a, i) => {
+    const b = rail[i + 1];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    if (!inside(mx + nx * 0.05, mz + nz * 0.05)) { nx = -nx; nz = -nz; }
+    return [nx, nz] as XZ;
+  });
+  return rail.map((p, i) => {
+    const a = n[Math.max(0, i - 1)], b = n[Math.min(n.length - 1, i)];
+    const k = d / (1 + a[0] * b[0] + a[1] * b[1]);
+    return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k] as XZ;
+  });
+};
+
+// the tube slat guards (TUBE_GUARD) on both sides of a flight (Collin
+// 2026-11-29: the NW stair system), inside the stringers: the rails over the
+// nosing line, the posts standing on the treads (at their middles, at most
+// postEvery apart, the first on the bottom tread), a level piece over the
+// top tread to the landing with a post on it
+// where the steel landings' guards end (a flight's guard ending on one
+// dies into that guard's post)
+const LANDING_RAIL_ENDS: XZ[] = STAIR_LANDINGS.flatMap((l) => {
+  const r = insetRail(l.rail, l.poly, STEEL_STAIR.guardCL);
+  return [r[0], r[r.length - 1]];
+});
+const TubeFlightGuards: React.FC<{ f: Flight }> = ({ f }) => {
+  const guards = useMemo(() => {
+    const [ax, ay, az] = f.from;
+    const [bx, by, bz] = f.to;
+    const run = Math.hypot(bx - ax, bz - az);
+    const rise = by - ay;
+    const n = Math.max(2, Math.round(Math.abs(rise) / STAIR.riser));
+    const r = rise / n; // the nosing line is a riser over from-to
+    const ux = (bx - ax) / run, uz = (bz - az) / run;
+    // the sloped treads (all but the top one, level with the landing), and
+    // which of them get a post
+    const step = Math.max(1, Math.floor(TUBE_GUARD.postEvery / (run / n)));
+    const on: number[] = [];
+    for (let i = 0; i < n - 1; i += step) on.push(i);
+    if (on[on.length - 1] !== n - 2) on.push(n - 2);
+    const off = guardOff(f.width);
+    return [-1, 1].map((side) => {
+      const ox = -uz * side * off, oz = ux * side * off;
+      const at = (t: number, y: number): [number, number, number] => [ax + (bx - ax) * t + ox, y, az + (bz - az) * t + oz];
+      const nosing = (t: number) => ay + r + rise * t;
+      // a post at each chosen tread's middle, standing on the channel's
+      // top flange (on the nosing line)
+      const base = on.map((i) => at((i + 0.5) / n, nosing((i + 0.5) / n)));
+      const kink = base.length;
+      base.push(at((n - 1) / n, by)); // the top tread's nosing
+      base.push(at((n - 0.5) / n, by)); // its middle
+      const posts = [...on.map((_, k) => k), kink + 1];
+      const end = base[base.length - 1];
+      const intoPost = LANDING_RAIL_ENDS.some(([x, z]) => Math.hypot(x - end[0], z - end[2]) < 0.01);
+      // (just into the sloped flange, so no corner floats)
+      const postFoot = [...on.map(() => ((TUBE_GUARD.d / 2) * Math.abs(rise)) / run), 0];
+      return { base, posts, postFoot, joinEnd: (intoPost ? "post" : undefined) as Join };
+    });
+  }, [f]);
+  return (
+    <group>
+      {guards.map((g, i) => (
+        <TubeGuard key={i} base={g.base} posts={g.posts} postFoot={g.postFoot} joinEnd={g.joinEnd} />
+      ))}
+    </group>
+  );
+};
+
+// a steel stair landing (STEEL_STAIR): the deck plate on I-beams around its
+// edge, their outer flanges flush with it; every other beam runs between
+// its neighbors (no two beams' flanges share a corner's faces)
+const LandingFrame: React.FC<{ poly: XZ[]; y: number }> = ({ poly, y }) => {
+  const S = STEEL_STAIR, B = S.beam;
+  const beams = useMemo(() => {
+    const n = poly.length;
+    const cx = poly.reduce((a, p) => a + p[0], 0) / n, cz = poly.reduce((a, p) => a + p[1], 0) / n;
+    return poly.map((a, i) => {
+      const b = poly[(i + 1) % n];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+      let nx = -uz, nz = ux;
+      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      if (nx * (cx - mx) + nz * (cz - mz) < 0) { nx = -nx; nz = -nz; }
+      const trim = i % 2 === 1 || (n % 2 === 1 && i === n - 1) ? B.bf : 0;
+      return {
+        pos: [mx + (nx * B.bf) / 2, 0, mz + (nz * B.bf) / 2] as [number, number, number],
+        len: L - 2 * trim,
+        rot: Math.atan2(-uz, ux),
+      };
+    });
+  }, [poly, B.bf]);
+  const yTop = y - S.plate;
+  return (
+    <group>
+      <Slab poly={poly} y={y} t={S.plate} color={STEEL_STAIR.color} />
+      {beams.map((b, i) => (
+        <group key={i} position={b.pos} rotation={[0, b.rot, 0]}>
+          {[
+            [yTop - B.tf / 2, B.tf, B.bf],
+            [yTop - B.d / 2, B.d - 2 * B.tf, B.tw],
+            [yTop - B.d + B.tf / 2, B.tf, B.bf],
+          ].map(([cy, h, w], k) => (
+            <mesh key={k} position={[0, cy, 0]}>
+              <boxGeometry args={[b.len, h, w]} />
+              <meshLambertMaterial color={STEEL_STAIR.color} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+};
+
+// an I-beam (STEEL_STAIR.beam) along x or z, its top at yTop
+const IBeam: React.FC<{ len: number; along: "x" | "z"; at: [number, number]; yTop: number }> = ({ len, along, at, yTop }) => {
+  const B = STEEL_STAIR.beam;
+  const parts: [number, number, number][] = [
+    [yTop - B.tf / 2, B.tf, B.bf],
+    [yTop - B.d / 2, B.d - 2 * B.tf, B.tw],
+    [yTop - B.d + B.tf / 2, B.tf, B.bf],
+  ];
+  return (
+    <group position={[at[0], 0, at[1]]} rotation={[0, along === "z" ? Math.PI / 2 : 0, 0]}>
+      {parts.map(([cy, h, w], k) => (
+        <mesh key={k} position={[0, cy, 0]}>
+          <boxGeometry args={[len, h, w]} />
+          <meshLambertMaterial color={STEEL_STAIR.color} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+// The landing carried out over a flight's top tread (level with it; Collin
+// 2026-11-29: "the deck extended to meet the staircase"), in the flight's
+// local frame climbing toward +x: the deck plate on an I-beam across its
+// front (the channels' ends meet it) and one along each side, back to the
+// landing's own framing.
+const TopDeck: React.FC<{ run: number; n: number; width: number; top: number }> = ({ run, n, width, top }) => {
+  const S = STEEL_STAIR, B = S.beam;
+  const x0 = run / 2 - run / n, x1 = run / 2;
+  const yTop = top - S.plate;
+  return (
+    <group>
+      <mesh position={[(x0 + x1) / 2, top - S.plate / 2, 0]}>
+        <boxGeometry args={[x1 - x0, S.plate, width]} />
+        <meshLambertMaterial color={S.color} />
+      </mesh>
+      <IBeam len={width} along="z" at={[x0 + B.bf / 2, 0]} yTop={yTop} />
+      {[-1, 1].map((side) => (
+        <IBeam
+          key={side}
+          len={x1 - x0 - B.bf}
+          along="x"
+          at={[(x0 + B.bf + x1) / 2, side * (width / 2 - B.bf / 2)]}
+          yTop={yTop}
+        />
+      ))}
+    </group>
+  );
+};
+
+const StairFlight: React.FC<{ f: Flight; tube?: boolean }> = ({ f, tube }) => {
   const [ax, ay, az] = f.from;
   const [bx, by, bz] = f.to;
   const run = Math.hypot(bx - ax, bz - az);
   const rise = by - ay;
-  const len = Math.hypot(run, rise);
   const yaw = Math.atan2(-(bz - az), bx - ax);
-  const pitch = Math.atan2(rise, run);
   const slope = rise / run;
+  const stringer = useMemo(() => stringerParts(run, Math.abs(rise), f.width), [run, rise, f.width]);
   // local frame: x runs from `from` to `to`, nosing line y = x * slope
   const n = Math.max(2, Math.round(Math.abs(rise) / STAIR.riser));
   const treads = Array.from({ length: n }, (_, i) => {
     const x = -run / 2 + ((i + 0.5) * run) / n;
     const y = -rise / 2 + ((rise > 0 ? i + 1 : i) * rise) / n;
     return [x, y] as [number, number];
-  });
+  }).filter((_, i) => i !== (rise > 0 ? n - 1 : 0)); // the top one is landing (TopDeck)
   return (
     <group
       position={[(ax + bx) / 2, (ay + by) / 2, (az + bz) / 2]}
       rotation={[0, yaw, 0]}
     >
-      {/* steel stringers */}
-      <group rotation={[0, 0, pitch]}>
-        {[-1, 1].map((side) => (
-          <mesh key={side} position={[0, -0.5, side * (f.width / 2 - 0.1)]}>
-            <boxGeometry args={[len, 1, 0.25]} />
-            <meshLambertMaterial color={C.rail} />
-          </mesh>
-        ))}
+      {/* steel C channel stringers (a flight that runs down is the same one
+          turned round) */}
+      <group rotation={[0, rise < 0 ? Math.PI : 0, 0]}>
+        {[-1, 1].map((side) =>
+          stringer.map((part, k) => (
+            <mesh key={side + " " + k} geometry={part.g} position={[0, 0, side * part.z]}>
+              <meshLambertMaterial color={STEEL_STAIR.color} />
+            </mesh>
+          )),
+        )}
+        <TopDeck run={run} n={n} width={f.width} top={Math.abs(rise) / 2} />
       </group>
+      {/* treads welded between the stringers' webs */}
       {treads.map(([x, y], i) => (
         <mesh key={i} position={[x, y - 0.08, 0]}>
-          <boxGeometry args={[run / n + 0.05, 0.16, f.width - 0.3]} />
-          <meshLambertMaterial color={C.metal} />
+          <boxGeometry args={[run / n + 0.05, STEEL_STAIR.tread.t, 2 * treadHalf(f.width)]} />
+          <meshLambertMaterial color={STEEL_STAIR.color} />
         </mesh>
       ))}
-      {[-1, 1].map((side) => (
-        <group key={side} position={[0, 0, (side * f.width) / 2]}>
-          <SlopedMeshGuard run={run} slope={slope} h={STAIR.guard} />
-        </group>
-      ))}
+      {tube
+        ? null
+        : [-1, 1].map((side) => (
+            <group key={side} position={[0, 0, (side * f.width) / 2]}>
+              <SlopedMeshGuard run={run} slope={slope} h={STAIR.guard} />
+            </group>
+          ))}
     </group>
   );
 };
+// the NW stair system's flights, with the tube guards
+const TubeStairFlight: React.FC<{ f: Flight }> = ({ f }) => (
+  <group>
+    <StairFlight f={f} tube />
+    <TubeFlightGuards f={f} />
+  </group>
+);
 
 // Stair guard: the same welded mesh as the decks, sheared to the stair pitch so
 // pickets and posts stay vertical. Centered on x = 0, bottom edge y = x * slope.
@@ -1256,7 +1523,8 @@ export const Massing: React.FC = () => (
     <StepWallConcrete />
     <TanBrickWall spec={STEP_WALL_BRICK} />
     <EastDoorBay />
-    <Prism poly={WING_CORE_POLY} y0={0} y1={H_WING_CORE} color={C.brick} holes={WELL_HOLES} />
+    {/* the wing's inside (its slabs, columns, linings and the Tree Box) */}
+    <WingInterior />
     <Windows />
     <BrickFacades />
     <WestConcrete />
@@ -1332,57 +1600,34 @@ export const Massing: React.FC = () => (
           color={C.deck}
           omitEdge={d.y <= 0 ? omitDeckStepsSeam : undefined}
         />
-        {d.rail ? <Railing path={d.rail} y={d.y} kind={d.y <= 0 ? "tube" : undefined} /> : null}
+        {(d.rails ?? []).map((r, i) => (
+          <Railing key={i} path={r} y={d.y} kind={d.y <= 0 ? "tube" : undefined} />
+        ))}
       </group>
     ))}
 
     <Frame />
     <Rings />
     {STAIRS.map((f, i) => (
-      <StairFlight key={i} f={f} />
+      <TubeStairFlight key={i} f={f} />
     ))}
     {STAIR_LANDINGS.map((l) => (
       <group key={l.name}>
-        <Slab poly={l.poly} y={l.y} t={0.8} color={C.metal} />
-        <Railing path={l.rail} y={l.y} h={(l.railTop ?? l.y + STAIR.guard) - l.y} />
+        <LandingFrame poly={l.poly} y={l.y} />
+        {/* posts on the deck over the edge beams' top flanges */}
+        <Railing
+          path={insetRail(l.rail, l.poly, STEEL_STAIR.guardCL)}
+          y={l.y}
+          h={(l.railTop ?? l.y + STAIR.guard) - l.y}
+          kind="tube"
+          joinEnd={l.railJoinEnd}
+        />
       </group>
     ))}
   </group>
 );
 
-const H_WING_CORE = 24;
 const WELL_HOLES = [LIGHT_WELL_POLY];
-// The wing's solid core stands back from its drawn walls so the windows'
-// reveals and frames have room behind the drawings: every WING_POLY edge with
-// windows (west oblique, north, east oblique, the straight east part) moves in
-// WING_CORE_INSET; the grid-10 return and the edge against the main block stay.
-// Less than the 1 ft between the east wall and the light well.
-const WING_CORE_INSET = 0.85;
-const WING_CORE_POLY: XZ[] = (() => {
-  const P = WING_POLY;
-  const n = P.length;
-  const inset = [WING_CORE_INSET, WING_CORE_INSET, WING_CORE_INSET, 0, WING_CORE_INSET, 0];
-  // centroid, to tell which side of an edge is inside
-  const cx = P.reduce((s, p) => s + p[0], 0) / n;
-  const cz = P.reduce((s, p) => s + p[1], 0) / n;
-  const lines = P.map((a, i) => {
-    const b = P[(i + 1) % n];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    let nx = -(b[1] - a[1]) / l;
-    let nz = (b[0] - a[0]) / l;
-    if ((cx - a[0]) * nx + (cz - a[1]) * nz < 0) [nx, nz] = [-nx, -nz];
-    const o: XZ = [a[0] + nx * inset[i], a[1] + nz * inset[i]];
-    return { o, d: [b[0] - a[0], b[1] - a[1]] as XZ };
-  });
-  // each corner: where its two moved edges meet
-  return P.map((_, i) => {
-    const L1 = lines[(i + n - 1) % n];
-    const L2 = lines[i];
-    const den = L1.d[0] * L2.d[1] - L1.d[1] * L2.d[0];
-    const t = ((L2.o[0] - L1.o[0]) * L2.d[1] - (L2.o[1] - L1.o[1]) * L2.d[0]) / den;
-    return [L1.o[0] + L1.d[0] * t, L1.o[1] + L1.d[1] * t] as XZ;
-  });
-})();
 
 // Wing roof edge (4/G160 NE axon, Collin 2026-11-25): a 6" brick parapet 2' to
 // 2'-7" above the roof deck, and behind it (roof side) a black horizontal slat
@@ -1392,7 +1637,9 @@ const WING_CORE_POLY: XZ[] = (() => {
 const [p0, p1, p2, ...pRest] = WING_POLY;
 const WING_GUARD_RUNS: XZ[][] = [
   [p0, p1, [GX.g13, NORTH_STAIR_GAP.z0]],
-  [[GX.g13, NORTH_STAIR_GAP.z1], p2, ...pRest],
+  // its guard starts at the post it shares with the north stair's roof
+  // landing guard, STEEL_STAIR.guardCL inside the opening (Collin 2026-11-29)
+  [[GX.g13, NORTH_STAIR_GAP.z1 - STEEL_STAIR.guardCL], p2, ...pRest],
 ];
 // shift an open path toward the wing's inside by d (mitered corners)
 const insetRun = (path: XZ[], d: number): XZ[] => {
@@ -1420,8 +1667,8 @@ const WingRoofGuard: React.FC = () => (
       return (
         <group key={i}>
           {wall.slice(0, -1).map((a, j) => {
-            // the west and north walls' parapets are 3D brick (WingWallBrick)
-            if ((i === 0 && j <= 1) || (i === 1 && j === 0)) return null;
+            // the west, north and east walls' parapets are 3D brick (WingWallBrick)
+            if ((i === 0 && j <= 1) || (i === 1 && j <= 1)) return null;
             const b = wall[j + 1];
             const len = Math.hypot(b[0] - a[0], b[1] - a[1]) + WING_ROOF.parapetT;
             return (
@@ -1441,6 +1688,9 @@ const WingRoofGuard: React.FC = () => (
             y={WING_ROOF.y}
             h={WING_ROOF.guardTop - WING_ROOF.y}
             kind="tube" // the tube slat guard here too (Collin 2026-11-29)
+            // the second run starts on the post it shares with the north
+            // stair's roof landing guard: miter into it
+            joinStart={i === 1 ? [GX.g13 - WING_ROOF.guardIn + 1, NORTH_STAIR_GAP.z1 - STEEL_STAIR.guardCL] : undefined}
           />
         </group>
       );
@@ -1661,8 +1911,6 @@ const LightWell: React.FC = () => {
         <ringGeometry args={[r, r + 0.3, 48]} />
         <meshBasicMaterial color={C.rail} side={THREE.DoubleSide} />
       </mesh>
-      {/* floor of the well at grade (100'), planting soil for the future tree */}
-      <Prism poly={LIGHT_WELL_POLY} y0={-0.2} y1={0.05} color="#6f5f4c" />
     </group>
   );
 };

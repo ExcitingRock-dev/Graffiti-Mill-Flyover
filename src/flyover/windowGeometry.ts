@@ -22,7 +22,7 @@ import {
   GZ,
   STONE_SILL,
   TAN_BRICK,
-  LIGHT_WELL,
+  TREE_BOX_CL,
   PIERS,
   RAKED_W6,
   ROUND_CW6,
@@ -90,10 +90,10 @@ export const WINDOW_WALLS: Record<WindowWall, WallDef> = {
   N: { at: (u) => [GX.g9, u], out: [1, 0], setting: "brick", face: DRAWING_PROUD, pocket: true, sheet: "north" },
   NT: { at: (u) => [TOWER.x1, u], out: [1, 0], setting: "tower", face: 0, pocket: true, sheet: "north" },
   NW: { at: (u) => [GX.g13, u], out: [1, 0], setting: "brick", face: DRAWING_PROUD, pocket: false, sheet: "north" },
-  // TreeBox: on the light well's walls, facing into the well
-  LB: { at: (u) => [u, LIGHT_WELL.z0], out: [0, 1], setting: "interior", face: 0, pocket: false, sheet: null },
-  LS: { at: (u) => [LIGHT_WELL.x[0], u], out: [1, 0], setting: "interior", face: 0, pocket: false, sheet: null },
-  LN: { at: (u) => [LIGHT_WELL.x[1], u], out: [-1, 0], setting: "interior", face: 0, pocket: false, sheet: null },
+  // TreeBox: on the basin walls' centerlines (TREE_BOX_CL), facing into the well
+  LB: { at: (u) => [u, TREE_BOX_CL.z], out: [0, 1], setting: "interior", face: 0, pocket: false, sheet: null },
+  LS: { at: (u) => [TREE_BOX_CL.x[0], u], out: [1, 0], setting: "interior", face: 0, pocket: false, sheet: null },
+  LN: { at: (u) => [TREE_BOX_CL.x[1], u], out: [-1, 0], setting: "interior", face: 0, pocket: false, sheet: null },
 };
 
 // world placement of a window's local frame
@@ -272,8 +272,8 @@ export const windowDepths = (w: WindowSpec) => {
   const set = WINDOW_SETTINGS[wall.setting];
   const sys = WINDOW_SYSTEMS[w.sys];
   const D = sys.depth * IN;
-  // interior (TreeBox) units stand on the well wall's face
-  const frontOfFrame = wall.setting === "interior" ? D + 0.02 : wall.face - set.setback;
+  // interior (TreeBox) units are centered on the basin wall (3/A639)
+  const frontOfFrame = wall.setting === "interior" ? D / 2 : wall.face - set.setback;
   return {
     face: wall.face,
     front: frontOfFrame,

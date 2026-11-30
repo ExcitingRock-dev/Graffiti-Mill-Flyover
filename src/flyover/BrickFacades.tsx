@@ -6,6 +6,7 @@ import {
   CMU_BLOCK,
   FINISH_GRADE,
   GX,
+  H,
   PIERS,
   WEST_HM_DOORS,
   WINDOWS,
@@ -13,6 +14,7 @@ import {
   WING_WEST,
   WING_WEST_BRICK,
   WING_NORTH_BRICK,
+  WING_EAST_BRICK,
   WING_EAST,
   NORTH_STAIR_GAP,
   DECK_PARAPET,
@@ -20,6 +22,7 @@ import {
   SOUTH_DECK_EDGE,
   STONE_SILL,
   TAN_BRICK,
+  WING_INTERIOR,
 } from "./plan";
 import { Box, TanBrickWall, TanBrickWallSpec, boxesGeometry, rngFrom, tanBrickShade } from "./TanBrick";
 import { DRAWING_PROUD, brickFacadeParts } from "./windowGeometry";
@@ -158,7 +161,10 @@ const WingWallBrick: React.FC<{
   corners?: TanBrickWallSpec["corners"]; // toothed corners of the outside brick
   bond?: number; // s of a head joint in the even courses (default 0)
   capSpan?: Range; // s span of the cap if not `inner`
-}> = ({ origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes = [], gaps = [], blocks = [], children, corners, bond = 0, capSpan }) => {
+  local?: React.ReactNode; // more parts, in this frame
+  lining?: Range; // s span of the inside lining (WING_INTERIOR)
+  liningHoles?: Hole[]; // its openings besides the windows
+}> = ({ origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes = [], gaps = [], blocks = [], children, corners, bond = 0, capSpan, local, lining, liningHoles = [] }) => {
   const [foundMap, foundBump] = useMemo(() => [concreteTexture("westBand"), concreteBumpTexture("westBand")], []);
   const parts = useMemo(() => {
     const capY0 = WING_ROOF.cap - WING_WEST_BRICK.cap;
@@ -173,6 +179,22 @@ const WingWallBrick: React.FC<{
       return { u: [c - h, c + h] as Range, y: [w.y0, w.y0 + w.h / 12] as Range };
     });
     const gapHoles: Hole[] = gaps.map((g) => ({ u: g, y: [WING_ROOF.y, WING_ROOF.cap] }));
+    // stone sills (STONE_SILL) under the windows that have one: past each
+    // jamb by the lug (but not into a column), from the brick's back out
+    // past its face
+    const sills = WINDOWS.filter((w) => w.wall === wall && w.stoneSill).map((w) => {
+      const c = uToS(w.u), h = w.w / 24;
+      let a0 = c - h - STONE_SILL.lug, a1 = c + h + STONE_SILL.lug;
+      for (const k of cols) {
+        if (k.u[0] >= c + h - 0.01 && k.u[0] < a1) a1 = k.u[0];
+        if (k.u[1] <= c - h + 0.01 && k.u[1] > a0) a0 = k.u[1];
+      }
+      return {
+        u: [a0, a1] as Range,
+        y: [w.y0 - STONE_SILL.h, w.y0] as Range,
+        z: [-DRAWING_PROUD - STONE_SILL.proud, -DRAWING_PROUD + TAN_BRICK.depth + 0.01] as Range,
+      };
+    });
     const origin0 = { u: 0, y: 0 };
     // outside: tan brick to the cap (over the columns above their tops),
     // open at the columns, windows and the rest; the bed reaches just past
@@ -184,7 +206,7 @@ const WingWallBrick: React.FC<{
       u: outer,
       y: [bottom, capY0],
       seed,
-      holes: [...cols, ...wins, ...holes, ...blocks.map((k) => ({ u: k.u, y: k.y })), ...gapHoles],
+      holes: [...cols, ...wins, ...holes, ...blocks.map((k) => ({ u: k.u, y: k.y })), ...gapHoles, ...sills],
       bedDepth: TAN_BRICK.depth + 0.01,
       origin: { u: bond, y: 0 },
       corners,
@@ -218,8 +240,26 @@ const WingWallBrick: React.FC<{
     const uv = found.getAttribute("uv") as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * fl, uv.getY(i) * fh);
     found.translate((outer[0] + outer[1]) / 2, (top + DRAWN_GRADE) / 2, -DRAWING_PROUD + 0.5);
-    return { specs: [out, ...blocks, ...ins], cap, found };
-  }, [origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes, gaps, blocks, corners, bond, capSpan]);
+    // the inside (the old solid core's gone, Collin 2026-11-29): a lining
+    // from the brick's back to WING_INTERIOR.lining, the Level 1 floor's
+    // underside to the roof deck, open at the windows (a hair wider, so the
+    // windows' returns cover its edges) and at liningHoles
+    let lin: THREE.BufferGeometry | null = null;
+    if (lining) {
+      const [l0, l1] = lining;
+      const y0 = -WING_INTERIOR.floor, y1 = WING_ROOF.y - 0.3;
+      const v = (a: number, y: number) => new THREE.Vector2(a, y);
+      const sh = new THREE.Shape([v(l0, y0), v(l1, y0), v(l1, y1), v(l0, y1)]);
+      for (const h of [...wins, ...liningHoles]) {
+        const a0 = Math.max(h.u[0] - 0.01, l0 + 0.02), a1 = Math.min(h.u[1] + 0.01, l1 - 0.02);
+        const b0 = Math.max(h.y[0] - 0.01, y0 + 0.02), b1 = Math.min(h.y[1] + 0.01, y1 - 0.02);
+        if (a1 - a0 < 0.05 || b1 - b0 < 0.05) continue;
+        sh.holes.push(new THREE.Path([v(a0, b0), v(a1, b0), v(a1, b1), v(a0, b1)]));
+      }
+      lin = new THREE.ExtrudeGeometry(sh, { depth: WING_INTERIOR.lining - BRICK_BACK, bevelEnabled: false }).translate(0, 0, BRICK_BACK);
+    }
+    return { specs: [out, ...blocks, ...ins], cap, found, sills, lin };
+  }, [origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes, gaps, blocks, corners, bond, capSpan, lining, liningHoles]);
   return (
     <group>
       <group position={[origin[0], 0, origin[1]]} rotation={[0, -Math.atan2(dir[1], dir[0]), 0]}>
@@ -232,10 +272,28 @@ const WingWallBrick: React.FC<{
         <mesh geometry={parts.found}>
           <meshLambertMaterial map={foundMap} bumpMap={foundBump} bumpScale={3} />
         </mesh>
+        {parts.sills.map((s, i) => (
+          <BoxXYZ key={"sill" + i} x={s.u} y={s.y} z={s.z} color={STONE_SILL.color} />
+        ))}
+        {parts.lin ? (
+          <mesh geometry={parts.lin}>
+            <meshLambertMaterial color={WING_INTERIOR.wall} />
+          </mesh>
+        ) : null}
+        {local}
       </group>
       {children}
     </group>
   );
+};
+
+// where wall (o, d)'s inside face (WING_INTERIOR.lining in) crosses the
+// line through q along e: the s along the wall
+const LI = WING_INTERIOR.lining;
+const inside = (o: XZ, d: XZ): XZ => [o[0] - d[1] * LI, o[1] + d[0] * LI];
+const meetS = (o: XZ, d: XZ, q: XZ, e: XZ) => {
+  const p = inside(o, d);
+  return ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / (d[0] * e[1] - d[1] * e[0]);
 };
 
 // the west wall (A401), grid 9 to the NW corner. The corner is toothed
@@ -292,6 +350,7 @@ export const WingWestBrick: React.FC = () => (
     blocks={WW_BLOCKS}
     corners={WW_CORNER}
     bond={WW_LEN + DRAWING_PROUD + TAN_BRICK.w / 2}
+    lining={WW_LINING}
   />
 );
 
@@ -332,6 +391,7 @@ export const WingNorthBrick: React.FC = () => (
     uToS={nwS}
     holes={NW_HOLES}
     gaps={NW_GAPS}
+    lining={NW_LINING}
   >
     {/* the corrugated panel (its frame: the wall line at x = core, outside
         -x, along z), turned half round onto this wall */}
@@ -341,10 +401,93 @@ export const WingNorthBrick: React.FC = () => (
   </WingWallBrick>
 );
 
+// the east wall (A403 right; WING_EAST_BRICK): the oblique wall from the NE
+// corner to the grid 10 corner, outside toward +z. Its outside brick runs on
+// past each end to where the neighbor's outer face is (closing the corners
+// above the corner columns), its deck side from the inside corner.
+const WE = WING_EAST_BRICK;
+const H_L3 = H.l3;
+const EW_O: XZ = [GX.g13, WING_EAST.z13];
+const EW_LEN = Math.hypot(GX.g10 - GX.g13, WING_EAST.z10 - WING_EAST.z13);
+const EW_DIR: XZ = [(GX.g10 - GX.g13) / EW_LEN, (WING_EAST.z10 - WING_EAST.z13) / EW_LEN];
+const EW_OUTX = EW_DIR[1]; // x of the outward normal (dz, -dx)
+const ewS = (u: number) => (u - GX.g13) / EW_DIR[0];
+// where the outer face meets the north wall's outer face (x = g13 + proud)
+// and the grid 10 return's (x = g10)
+const EW_OUTER: Range = [(DRAWING_PROUD * (1 - EW_OUTX)) / EW_DIR[0], EW_LEN - (EW_OUTX * DRAWING_PROUD) / EW_DIR[0]];
+// the deck side from where it meets the north wall's deck side
+const EW_INNER: Range = [(PARAPET_IN * (EW_OUTX - 1)) / EW_DIR[0], EW_LEN];
+const ewPier = (n: string) => n.startsWith("wing east") || n === "wing NE corner";
+const TB = WE.treeBox;
+const TB_S: Range = [ewS(TB.u[1]), ewS(TB.u[0])];
+// the shell wall's depth at the bay: from the brick face back to the light
+// well (1 ft inside the wall line)
+const TB_BACK = 1;
+const TB_HOLES: Hole[] = [{ u: TB_S, y: [TB.sill, WING_ROOF.cap] }];
+const TreeBoxBay: React.FC = () => {
+  const beam = useMemo(() => {
+    const L = TB_S[1] - TB_S[0], h = H_L3 - TB.head, d = TB_BACK + DRAWING_PROUD;
+    const g = new THREE.BoxGeometry(L, h, d);
+    const uv = g.getAttribute("uv") as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * L, uv.getY(i) * h);
+    g.translate((TB_S[0] + TB_S[1]) / 2, (TB.head + H_L3) / 2, (TB_BACK - DRAWING_PROUD) / 2);
+    return g;
+  }, []);
+  const [map, bump] = useMemo(() => [concreteTexture("westBand"), concreteBumpTexture("westBand")], []);
+  return (
+    <group>
+      {/* the metal coping on the planter wall's top */}
+      <BoxXYZ
+        x={TB_S}
+        y={[TB.sill, TB.sill + TB.coping.h]}
+        z={[-DRAWING_PROUD - TB.coping.proud, TB_BACK]}
+        color={TB.coping.color}
+      />
+      {/* the concrete beam under Level 3, its face in the brick's plane */}
+      <mesh geometry={beam}>
+        <meshLambertMaterial map={map} bumpMap={bump} bumpScale={3} />
+      </mesh>
+      {/* the steel parapet at the tree grate, Level 3 to the cap */}
+      <BoxXYZ x={TB_S} y={[H_L3, WING_ROOF.cap]} z={[-DRAWING_PROUD, PARAPET_IN]} color={TB.steel} />
+    </group>
+  );
+};
+// the linings' spans: the west from the main block's lining (grid 9, 0.85
+// thick, WingInterior.tsx) to the north wall's inside face, the north between
+// the west's and the east's, the east from the north's to the grid 10
+// return's lining (0.85 thick)
+const WW_LINING: Range = [
+  meetS(WW_O, WW_DIR, [GX.g9 + 0.85, 0], [0, 1]),
+  meetS(WW_O, WW_DIR, inside(NW_O, NW_DIR), NW_DIR),
+];
+const NW_LINING: Range = [meetS(NW_O, NW_DIR, inside(WW_O, WW_DIR), WW_DIR), meetS(NW_O, NW_DIR, inside(EW_O, EW_DIR), EW_DIR)];
+const EW_LINING: Range = [meetS(EW_O, EW_DIR, inside(NW_O, NW_DIR), NW_DIR), meetS(EW_O, EW_DIR, [GX.g10 + 0.85, 0], [0, 1])];
+
+export const WingEastBrick: React.FC = () => (
+  <WingWallBrick
+    origin={EW_O}
+    dir={EW_DIR}
+    outer={EW_OUTER}
+    inner={EW_INNER}
+    capSpan={EW_OUTER}
+    seed={WE.seed}
+    bottom={WING_WEST_BRICK.bottom}
+    pier={ewPier}
+    wall="EW"
+    uToS={ewS}
+    holes={TB_HOLES}
+    gaps={[TB_S]}
+    local={<TreeBoxBay />}
+    lining={EW_LINING}
+    liningHoles={TB_HOLES}
+  />
+);
+
 export const BrickFacades: React.FC = () => (
   <group>
     <WingWestBrick />
     <WingNorthBrick />
+    <WingEastBrick />
     {BRICK_FACADES.map((f) => (
       <Facade key={f.name} f={f} />
     ))}

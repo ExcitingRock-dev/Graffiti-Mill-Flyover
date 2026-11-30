@@ -4,7 +4,7 @@ import { concreteTexture } from "./concrete";
 import { corrugatedTexture } from "./Sheds";
 import { Box, boxesGeometry } from "./TanBrick";
 import { worldUV } from "./uv";
-import { CMU_BLOCK, RAKED_W6, ROUND_CW6, ROUND_W22, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
+import { CMU_BLOCK, GX, OBE_3000XT as XT, RAKED_W6, ROUND_CW6, ROUND_W22, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
 import { IN, WINDOW_WALLS, brickFacadeOf, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
 
 // The windows from the shop drawings (WINDOWS in plan.ts, geometry in
@@ -34,7 +34,13 @@ const FLASH_LIFT = 0.01;
 // per-window glass tone, like the drawings' lites (0.82 - 1.0)
 const glassTone = (i: number) => 0.84 + (((i * 2654435761) >>> 0) % 1000) / 1000 * 0.16;
 
-type Parts = { boxes: Box[]; glass: Box[]; shapes: { geo: THREE.BufferGeometry; color: string }[]; fillers: THREE.BufferGeometry[] };
+// the wing's glass is clear, its inside built (WingInterior.tsx; Collin
+// 2026-11-29): its brick walls, the Tree Box, and grid B between grids 9 and 10
+const CLEAR_WALLS = new Set(["WW", "NW", "EW", "LB", "LS", "LN"]);
+const clearGlass = (w: WindowSpec) => CLEAR_WALLS.has(w.wall) || (w.wall === "E" && w.u > GX.g9 && w.u < GX.g10);
+const GLASS_OPACITY = 0.22;
+
+type Parts = { boxes: Box[]; glass: Box[]; panes: Box[]; shapes: { geo: THREE.BufferGeometry; color: string }[]; fillers: THREE.BufferGeometry[] };
 
 const extrude = (shape: THREE.Shape, d: Range) =>
   new THREE.ExtrudeGeometry(shape, { depth: d[1] - d[0], bevelEnabled: false, curveSegments: 40 }).translate(0, 0, d[0]);
@@ -45,12 +51,118 @@ const circle = (cx: number, cy: number, r: number, path: THREE.Path = new THREE.
 const polyShape = (pts: [number, number][]) => new THREE.Shape(pts.map(([a, y]) => new THREE.Vector2(a, y)));
 const polyPath = (pts: [number, number][]) => new THREE.Path([...pts].reverse().map(([a, y]) => new THREE.Vector2(a, y)));
 
+// the gaps between bars: the lites' spans along one direction
+const between = (lo: number, hi: number, bars: Range[]): Range[] => {
+  const out: Range[] = [];
+  let at = lo;
+  for (const [b0, b1] of [...bars].sort((p, q) => p[0] - q[0])) {
+    out.push([at, b0]);
+    at = b1;
+  }
+  out.push([at, hi]);
+  return out;
+};
+
+// An OBE Series 3000XT unit in full (OBE_3000XT in plan.ts, after the 3D asset
+// library's Storefront Window in Brick; Collin 2026-11-29): the members as
+// front and back boxes with the glazing pocket between, two panes on a
+// spacer bar held by gaskets, the head and sill receptors, weep slots and the
+// sealant joints. The Tree Box's units (the wall and sill around them are in
+// WingInterior.tsx, 3/A639).
+const xtParts = (w: WindowSpec, p: Parts, o: { a: Range; y: Range }) => {
+  const sys = WINDOW_SYSTEMS[w.sys];
+  const dep = windowDepths(w);
+  const [a0, a1] = o.a;
+  const [y0, y1] = o.y;
+  const b = sys.border * IN;
+  const s = sys.sight * IN;
+  const D = sys.depth * IN;
+  const fb = D / 2 - (7 / 8) * IN; // front and back boxes (1-3/8")
+  const bite = XT.bite * IN;
+  const F = dep.front;
+  const B = dep.back;
+  const frame = c(COL.frame);
+  const gasket = c(XT.colors.gasket);
+  const box = (a: Range, y: Range, d: Range, color: THREE.Color) => p.boxes.push({ x: a, y, z: d, color });
+  // a member: full-size boxes front and back, the core between cut back by
+  // the pocket on its glass sides
+  const member = (a: Range, y: Range, ca: Range, cy: Range) => {
+    box(a, y, [F - fb, F], frame);
+    box(a, y, [B, B + fb], frame);
+    box(ca, cy, [B + fb, F - fb], frame);
+  };
+  member([a0, a0 + b], [y0, y1], [a0, a0 + b - bite], [y0, y1]);
+  member([a1 - b, a1], [y0, y1], [a1 - b + bite, a1], [y0, y1]);
+  member([a0 + b, a1 - b], [y1 - b, y1], [a0 + b, a1 - b], [y1 - b + bite, y1]);
+  member([a0 + b, a1 - b], [y0, y0 + b], [a0 + b, a1 - b], [y0, y0 + b - bite]);
+  const ga: Range = [a0 + b, a1 - b];
+  const gy: Range = [y0 + b, y1 - b];
+  const verts = mullionRanges(ga[0], ga[1], w.cols, s);
+  const hors = mullionRanges(gy[0], gy[1], [...w.rows].reverse(), s);
+  for (const m of verts) member(m, gy, [m[0] + bite, m[1] - bite], gy);
+  for (const m of hors) member(ga, m, ga, [m[0] + bite, m[1] - bite]);
+
+  // the glass, lite by lite
+  const e = bite - IN / 16; // pane edge past the sightline
+  const gp = XT.gasketLip * IN;
+  const pane = XT.pane * IN;
+  const air = XT.air * IN;
+  const ws = XT.spacer * IN;
+  const gc = (F + B) / 2;
+  const spacer = c(XT.colors.spacer);
+  const liteAs = between(ga[0], ga[1], verts);
+  for (const [l0, l1] of liteAs)
+    for (const [m0, m1] of between(gy[0], gy[1], hors)) {
+      const pa: Range = [l0 - e, l1 + e];
+      const py: Range = [m0 - e, m1 + e];
+      p.panes.push({ x: pa, y: py, z: [gc + air / 2, gc + air / 2 + pane], color: frame });
+      p.panes.push({ x: pa, y: py, z: [gc - air / 2 - pane, gc - air / 2], color: frame });
+      const ad: Range = [gc - air / 2, gc + air / 2];
+      box([pa[0], pa[0] + ws], py, ad, spacer);
+      box([pa[1] - ws, pa[1]], py, ad, spacer);
+      box(pa, [py[0], py[0] + ws], ad, spacer);
+      box(pa, [py[1] - ws, py[1]], ad, spacer);
+      for (const d of [[gc + air / 2 + pane, F - fb], [B + fb, gc - air / 2 - pane]] as Range[]) {
+        box([l0 - bite, l0 + gp], [m0 - bite, m1 + bite], d, gasket);
+        box([l1 - gp, l1 + bite], [m0 - bite, m1 + bite], d, gasket);
+        box([l0, l1], [m0 - bite, m0 + gp], d, gasket);
+        box([l0, l1], [m1 - gp, m1 + bite], d, gasket);
+      }
+    }
+
+  // receptors: the sill one under the frame, its room-side leg turned up; the
+  // head one over it, its legs lapping the frame front and back
+  const rt = XT.recT * IN;
+  const rh = XT.sillRec * IN;
+  const hr = XT.headRec * IN;
+  box([a0, a1], [y0 - rh, y0], [B - rt, F + IN / 16], frame);
+  box([a0, a1], [y0, y0 + XT.recUp * IN], [B - rt, B], frame);
+  box([a0, a1], [y1 + hr - rt, y1 + hr], [B - rt, F + rt], frame);
+  box([a0, a1], [y1 - 0.9 * IN, y1 + hr], [F, F + rt], frame);
+  box([a0, a1], [y1 - 0.9 * IN, y1 + hr], [B - rt, B], frame);
+  // weep slots in the sill's face at each mid-lite
+  const [wa, wh] = XT.weep.map((v) => v * IN);
+  for (const [l0, l1] of liteAs) {
+    const m = (l0 + l1) / 2;
+    box([m - wa / 2, m + wa / 2], [y0 + 0.2 * IN - wh / 2, y0 + 0.2 * IN + wh / 2], [F, F + 0.002], gasket);
+  }
+  // sealant at the jambs and head, just behind the frame's outside face
+  const j = XT.joint * IN;
+  const sd: Range = [F - IN / 2, F - IN / 8];
+  const seal = c(XT.colors.sealant);
+  const top = y1 + hr + j;
+  box([a0 - j, a0], [y0 - rh, top], sd, seal);
+  box([a1, a1 + j], [y0 - rh, top], sd, seal);
+  box([a0, a1], [y1 + hr, top], sd, seal);
+};
+
 const rectParts = (w: WindowSpec, p: Parts) => {
   const sys = WINDOW_SYSTEMS[w.sys];
   const dep = windowDepths(w);
   const setting = WINDOW_WALLS[w.wall].setting;
   const o = outline(w);
   if (o.kind !== "rect") return;
+  if (setting === "interior" && w.sys === "SF") return xtParts(w, p, o);
   const [a0, a1] = o.a;
   const [y0, y1] = o.y;
   const b = sys.border * IN;
@@ -82,7 +194,7 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   // joints, so the brick ends show at the jambs
   // (the wing's west wall is all 3D brick too, WingWestBrick: its returns
   // met the brick's ends in one plane and flickered, Collin 2026-11-29)
-  const inBrick = brickFacadeOf(w) !== null || w.wall === "WW" || w.wall === "NW";
+  const inBrick = brickFacadeOf(w) !== null || w.wall === "WW" || w.wall === "NW" || w.wall === "EW";
   // in a 3D CMU facade the returns are block gray (Collin 2026-11-28)
   const inCmu = brickFacadeOf(w)?.unit === "cmu";
   const front = inBrick ? dep.face - TAN_BRICK.mortarSet - 0.01 : behindFace(setting) ? dep.face - 0.01 : dep.face;
@@ -206,7 +318,7 @@ const rakedParts = (w: WindowSpec, p: Parts) => {
 };
 
 const buildWindow = (w: WindowSpec): Parts => {
-  const p: Parts = { boxes: [], glass: [], shapes: [], fillers: [] };
+  const p: Parts = { boxes: [], glass: [], panes: [], shapes: [], fillers: [] };
   if (w.shape === "round") roundParts(w, p);
   else if (w.shape === "raked") rakedParts(w, p);
   else rectParts(w, p);
@@ -238,7 +350,9 @@ export const Windows: React.FC = () => {
         f: wallFrame(w),
         boxes: p.boxes.length ? boxesGeometry(p.boxes) : null,
         glass: p.glass.length ? boxesGeometry(p.glass) : null,
+        panes: p.panes.length ? boxesGeometry(p.panes) : null,
         glassColor,
+        clear: clearGlass(w),
         shapes: p.shapes,
         fillers,
       };
@@ -258,7 +372,16 @@ export const Windows: React.FC = () => {
             ) : null}
             {u.glass ? (
               <mesh geometry={u.glass}>
-                <meshBasicMaterial color={u.glassColor} />
+                {u.clear ? (
+                  <meshBasicMaterial color={u.glassColor} transparent opacity={GLASS_OPACITY} depthWrite={false} />
+                ) : (
+                  <meshBasicMaterial color={u.glassColor} />
+                )}
+              </mesh>
+            ) : null}
+            {u.panes ? (
+              <mesh geometry={u.panes}>
+                <meshBasicMaterial color={u.glassColor} transparent opacity={XT.paneOpacity} depthWrite={false} />
               </mesh>
             ) : null}
             {u.shapes.map((s, j) => (

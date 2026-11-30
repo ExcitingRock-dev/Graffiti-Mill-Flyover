@@ -270,15 +270,85 @@ export const WING_ROOF = { y: 24.1, cap: 26.7, parapetT: 0.5, guardTop: 28.6, gu
 // wall (z -30.2 to -26.25) and steps onto the roof through an opening in the
 // brick band; the landing guard rises to meet the roof guard (A402 north).
 export const NORTH_STAIR_GAP = { z0: -30.2, z1: -26.25 };
-// Light well: trapezoid room from grade (100') to the roof, under a metal
+// Light well (the Tree Box): trapezoid open to the sky from Level 2 (112',
+// the Tree Box basin on the Level 2 slab, TREE_BOX) to the roof, under a metal
 // grate with a round opening for a tree (2/A102: 19'-1 5/8" wide, 11'-10" and
-// 5'-7" deep to the wall). Opening size is "coordinate with L.A.": estimate.
+// 5'-7" deep to the wall). Level 1 runs on under it (A100). Opening size is
+// "coordinate with L.A.": estimate.
 export const LIGHT_WELL = {
   x: [161.5, 180.6] as [number, number],
   z0: GZ.B, // inside edge
   // tree opening: still undefined; Collin 2026-11-26 wants it smaller (~2 ft
   // across), same center
   hole: { x: 170.6, z: -1.4, r: 1.0 },
+};
+// The Tree Box (1/A638 Section @ Tree Feature, 2/A102; Collin 2026-11-29): a
+// concrete basin on the Level 2 slab filled with soil, the storefront set on
+// its walls. 12" C.I.P. walls 4'-6" tall (Level 2 at 112' to 116'-6"); on the
+// well's three glazed sides centered under the storefront, on the open side
+// against the shell wall. Soil finished 4"-6" below the walls' top. The
+// storefront 4'-8" tall on the walls (A638 wins over the frame schedule's
+// 67.5"). The 4" drain (A638) drops out of the basin through the slab, turns
+// under it in insulation toward grid B and drops on to the Level 1 floor; past
+// A638's break line the drawings never show where it goes (measured: its
+// circle on 2/A102, the run and drop on A638). The tree: a plain stand-in,
+// trunk from the soil up through the grate's opening, a canopy over the roof.
+export const TREE_BOX = {
+  // the storefront frame's bottom, 4'-6" over the Level 2 floor (Collin
+  // 2026-11-29); the concrete stops 2" under it (3/A639: 1-1/2" PT blocking,
+  // then the 1/2" sill receptor), so the walls are 4'-4"
+  frameAt: 4.5,
+  wallH: 4.5 - 2 / 12,
+  wallT: 1,
+  soilDown: 5 / 12,
+  storefrontH: 56 / 12,
+  soil: "#5b4936",
+  drain: {
+    x: 169.8,
+    z: -0.5, // where it leaves the basin
+    zDrop: -5.3, // where it turns down, near grid B
+    y: H.l2 - 1.7, // the run's center under the slab
+    r: 0.19, // 4" pipe
+    insR: 0.36, // its insulation
+    pipe: "#4b4a47",
+    ins: "#e7e4dc",
+  },
+  tree: {
+    trunk: { r0: 0.5, r1: 0.3, top: 31, color: "#6a5643" },
+    canopy: {
+      color: ["#5c7a3f", "#6b8a48", "#56733a"],
+      // (dx, y, dz, r) about the trunk
+      blobs: [
+        [0, 32.5, 0, 4.6],
+        [2.8, 30.6, 1.2, 3.4],
+        [-2.6, 31, -1.4, 3.6],
+        [0.8, 30.2, -3, 3.1],
+        [-1.2, 30, 2.8, 3.2],
+        [0.3, 35, 0.4, 3],
+      ] as [number, number, number, number][],
+    },
+  },
+};
+// The wing's inside, Levels 1 and 2 (A100 Level 1, A102 Level 2; Collin
+// 2026-11-29: open floors seen through clear glass): old smoothed concrete
+// floors (almost tan) on the existing flat slabs, the old round columns with
+// their flared capitals (Level 1 also a square drop panel under the slab),
+// the walls lined inside. Column centers measured on A100/A102: grids 10-12
+// on rows G and E, and a pair at the Tree Box's back corners (grids 11, 12,
+// just north of grid B), square at Level 2 (2/A102). Level 1's rooms between
+// grids 9 and 10 (Future Fire Command, Elec 105) stand walled off.
+export const WING_INTERIOR = {
+  slab: 10 / 12, // Level 2 and 3 slabs (A638)
+  floor: 8 / 12, // the Level 1 slab
+  lining: 1.2, // the walls' inside face, in from the wall line
+  wall: "#d8c49a", // the walls inside (the old core's color)
+  column: "#cbc5b8",
+  rows: [-43, -25],
+  colsX: [GX.g10, GX.g11, GX.g12],
+  l1: { r: 0.92, capR: 2.55, capH: 2.5, drop: 7.4, dropT: 0.5 },
+  l2: { r: 0.6, capR: 1.45, capH: 1.4 },
+  corner: 1.6, // the Tree Box corner columns: square, inner corner on the well's
+  rooms: { x: [GX.g9, GX.g10] as [number, number], z: [-34.4, GZ.B] as [number, number] },
 };
 export const WING_POLY: XZ[] = [
   [GX.g9, WING_WEST.z9],
@@ -335,6 +405,17 @@ export const SW_DECK_STEPS = {
   risers: 5,
   tread: 11 / 12,
   rail: { ext: 1.0, landPost: 3 / 12 }, // the guard runs 12" past the bottom riser; the slope lands on a post 3" off its toe
+};
+// the same steps off the L1 east deck (Collin 2026-11-29): down from its
+// edge (z 8) toward the parking lot, in the corner beside the deck's bump-out
+// north of the tower (its side face at x 93.4); the handrail on the open
+// (north) side, from the deck guard's end post
+export const EAST_DECK_STEPS = {
+  x: [93.4, 99] as [number, number],
+  z0: 8, // the top nosing, on the deck's edge
+  risers: SW_DECK_STEPS.risers,
+  tread: SW_DECK_STEPS.tread,
+  rail: SW_DECK_STEPS.rail,
 };
 // the Level 1 deck guards and the deck steps' guard (TubeGuard.tsx; Collin
 // 2026-11-29): 2" round tube top rail and posts, a 2" tube bottom rail 3"
@@ -397,6 +478,27 @@ export const WING_WEST_BRICK = {
 export const WING_NORTH_BRICK = {
   seed: 161,
   corrugated: { u: [-50.3, -47.93] as [number, number], y: [12.11, 14.55] as [number, number] },
+};
+// The wing's east wall (the oblique one, A403 right) in 3D the same way
+// (Collin 2026-11-29): concrete to 100'-0", tan brick to the parapet cap,
+// stone sills under the two Level 1 windows (W26, W27). Its bay between the
+// columns at the light well is the Tree Box (1/A638, 2/A102): the shell wall
+// open from the top of the Level 2 planter wall to the bottom of the concrete
+// beam under Level 3, the tree and the TreeBox glazing showing behind; the
+// steel parapet at the tree grate over the beam, Level 3 to the cap.
+// The wall's top level with the Tree Box basin's (TREE_BOX, 4'-6" over Level
+// 2) under a metal coping that runs on over the basin wall; the beam 2.37'
+// deep (measured on 1/A638, 80.6 px/ft at the 1.5x render). Elevation
+// coordinates u (= x): the bay runs between the two columns' centers.
+export const WING_EAST_BRICK = {
+  seed: 181,
+  treeBox: {
+    u: [160.4, 181.5] as [number, number],
+    sill: H.l2 + TREE_BOX.wallH,
+    coping: { h: 0.12, proud: 1 / 12, color: "#8f918e" }, // galvanized
+    head: H.l3 - 2.37,
+    steel: "#8f918e", // the steel parapet, galvanized like the coping
+  },
 };
 const unit = (a: XZ, b: XZ): XZ => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -786,51 +888,42 @@ export const DECK_STEP_WALL = {
 };
 
 // ---- Decks (lavender on A140) --------------------------------------------
-export type Deck = { name: string; poly: XZ[]; y: number; rail?: XZ[] };
+export type Deck = { name: string; poly: XZ[]; y: number; rails?: XZ[][] };
 export const DECKS: Deck[] = [
   {
+    // one walkway from the south deck round past the tower to grid 10: its
+    // notches beside and in front of the tower and north of it filled in
+    // (Collin 2026-11-29), the guard run on along the front edge to the
+    // bump-out north of the tower; the east deck steps (EAST_DECK_STEPS)
+    // come down off the edge beside it
     name: "L1 south + east deck",
     y: 0,
     poly: [
       [0, -72],
       [GX.g2, -72],
       [GX.g2, GZ.B],
-      [69.2, GZ.B],
-      [69.2, 8],
-      [63.3, 8],
-      [63.3, 14.1],
-      [0, 14.1],
-    ],
-    rail: [
-      [GX.g2, -72],
-      [0, -72],
-      [0, 14.1],
-      [63.3, 14.1],
-    ],
-  },
-  {
-    name: "L1 deck north of tower",
-    y: 0,
-    poly: [
-      [87.7, GZ.B],
+      [TOWER.x0, GZ.B],
+      [TOWER.x0, TOWER.z1],
+      [TOWER.x1, TOWER.z1],
+      [TOWER.x1, GZ.B],
       [GX.g10, GZ.B],
-      [GX.g10, 8],
-      [114, 8],
-      [114, 0],
-      [99, 0],
-      [99, 8],
-      [93.4, 8],
-      [93.4, 14.1],
-      [87.7, 14.1],
+      [GX.g10, EAST_DECK_STEPS.z0],
+      [EAST_DECK_STEPS.x[0], EAST_DECK_STEPS.z0],
+      [EAST_DECK_STEPS.x[0], 14.1],
+      [0, 14.1],
     ],
-    rail: [
-      [93.4, 14.1],
-      [93.4, 8],
-      [99, 8],
-      [99, 0],
-      [114, 0],
-      [114, 8],
-      [GX.g10, 8],
+    rails: [
+      [
+        [GX.g2, -72],
+        [0, -72],
+        [0, 14.1],
+        [EAST_DECK_STEPS.x[0], 14.1],
+        [EAST_DECK_STEPS.x[0], EAST_DECK_STEPS.z0],
+      ],
+      [
+        [EAST_DECK_STEPS.x[1], EAST_DECK_STEPS.z0],
+        [GX.g10, EAST_DECK_STEPS.z0],
+      ],
     ],
   },
   {
@@ -842,10 +935,12 @@ export const DECKS: Deck[] = [
       [75, GZ.K],
       [GX.g2, GZ.K],
     ],
-    rail: [
-      [GX.g2, -67.7],
-      [75, -67.7],
-      [75, GZ.K],
+    rails: [
+      [
+        [GX.g2, -67.7],
+        [75, -67.7],
+        [75, GZ.K],
+      ],
     ],
   },
 ];
@@ -1130,6 +1225,39 @@ export const LIGHT_WELL_POLY: XZ[] = [
   [LIGHT_WELL.x[1], wingEastZ(LIGHT_WELL.x[1]) - 1],
   [LIGHT_WELL.x[0], wingEastZ(LIGHT_WELL.x[0]) - 1],
 ];
+// The Tree Box basin walls' centerlines, on the corner columns' centerlines
+// (Collin 2026-11-29): the back (grid B side) and the two sides, half a
+// corner column out from the well's edges. The storefront (W32-W34) is
+// centered on them too (3/A639). The fourth side runs along the shell wall.
+export const TREE_BOX_CL = {
+  z: LIGHT_WELL.z0 - WING_INTERIOR.corner / 2,
+  x: [LIGHT_WELL.x[0] - WING_INTERIOR.corner / 2, LIGHT_WELL.x[1] + WING_INTERIOR.corner / 2] as [number, number],
+};
+export const TREE_BOX_CL_POLY: XZ[] = [
+  [TREE_BOX_CL.x[0], TREE_BOX_CL.z],
+  [TREE_BOX_CL.x[1], TREE_BOX_CL.z],
+  [TREE_BOX_CL.x[1], wingEastZ(TREE_BOX_CL.x[1]) - 1],
+  [TREE_BOX_CL.x[0], wingEastZ(TREE_BOX_CL.x[0]) - 1],
+];
+// The Tree Box's wall and window (3/A639 Detail Section @ CMU Planter -
+// Interior Sill, measured at 3" = 1'-0"; Collin 2026-11-29), inches across
+// the wall from its centerline (+ toward the soil) and up from the concrete's
+// top: the 12" C.I.P. wall; on the soil side 3" XPS, a dimpled drainage
+// board and the prefinished metal tub liner (fascia), its hemmed foot 4"
+// under the soil; on top 1-1/2" PT blocking; on the room side a steel angle
+// stool over the blocking and down the wall's face, its upturned leg against
+// the storefront; on the soil side the prefinished sill flashing, sloped to
+// the soil, its drip over the liner. The OBE 3000XT frame centered on the
+// wall, on its 1/2" sill receptor on the blocking.
+export const TREE_BOX_SILL = {
+  block: 1.5,
+  liner: [9.6, 9.7] as [number, number], // past 3" XPS and the drainage board
+  linerBelowSoil: 4,
+  stool: { t: 0.25, down: 3.5, upturn: 0.9, gap: 0.15 }, // to the frame's room face
+  flashing: { t: 0.06, rise: [1.62, 1.16] as [number, number], tip: 10.45, drip: 2.5 },
+  steel: "#55585b",
+  blocking: "#a08b66",
+};
 // ---- Exterior stairs ------------------------------------------------------
 export type Flight = {
   from: [number, number, number];
@@ -1138,12 +1266,49 @@ export type Flight = {
 };
 // riser height used to count treads, guard height (ft)
 export const STAIR = { riser: 0.6, guard: 3.5 };
+// Steel stairs (Collin 2026-11-29): C channel stringers (C10x15.3), their
+// webs to the treads and flanges out to the flight's edges, the treads
+// welded between the webs; the tube guards' posts stand on the treads
+// against the webs. I-beams (4" flanges, flat top and bottom) frame the
+// landings under a steel deck plate; their guards' posts run down to the
+// framing's bottom.
+export const STEEL_STAIR = {
+  // the same lifted black as the tube guards, so the framing reads (Collin
+  // 2026-11-29)
+  color: TUBE_GUARD.color,
+  beam: { d: 10 / 12, bf: 4 / 12, tf: 0.375 / 12, tw: 0.25 / 12 },
+  plate: 0.25 / 12,
+  // 4" flanges like the beams', so the guard posts stand on the top flange
+  // (Collin 2026-11-29)
+  channel: { d: 10 / 12, bf: 4 / 12, tf: 0.436 / 12, tw: 0.24 / 12 },
+  tread: { t: 0.16 },
+  // the guards on the steel decks and stairs: their centerline 2" in from
+  // the edge, over the beams' and channels' 4" top flanges, the posts
+  // standing on them (Collin 2026-11-29)
+  guardCL: 2 / 12,
+};
 // NW corner stair system (040 set: 1/A100 level 1, A102 levels 2 + 3, A401 /
 // A402 elevations, 1/G160 NW axon). Grade -> switchback on the oblique west
 // wall -> Level 2 landing that wraps the NW corner -> straight flight up the
 // north face to the wing roof. Measured on the sheets (36 px/ft at render).
 const L2 = H.l2; // 112'-0"
 const TURN_Y = 7.95; // turn landing: rise split by the two flights' runs
+// the north face flight stands off the wall so its wall-side guard's rail
+// (TUBE_GUARD's tube, STEEL_STAIR.guardCL in from the flight's edge) clears
+// the 3D brick face (0.15' outside the wall line, DRAWING_PROUD) by 4"
+// (Collin 2026-11-29), and the channel's flanges clear the columns
+// (PIER.proud off the wall line) by 1/2", whichever is farther; its landings
+// reach out to its outer edge
+const NORTH_FLIGHT_W = 4.2;
+const NORTH_FLIGHT_X =
+  Math.max(
+    GX.g13 + 0.15 + 4 / 12 + TUBE_GUARD.d / 2 - STEEL_STAIR.guardCL,
+    GX.g13 + PIER.proud + 0.5 / 12,
+  ) +
+  NORTH_FLIGHT_W / 2;
+const NORTH_FLIGHT_OUT = NORTH_FLIGHT_X + NORTH_FLIGHT_W / 2;
+// the north flight's tread depth (its run over its risers, as StairFlight)
+const NORTH_TREAD = (NORTH_STAIR_GAP.z0 - -57.9) / Math.max(2, Math.round((H.l3 - L2) / STAIR.riser));
 export const STAIRS: Flight[] = [
   // outer flight: the parking lot (97'-1", FINISH_GRADE) at x 192.5 up toward
   // true south to the turn landing; steeper than first drawn, as 1/A401 shows
@@ -1152,7 +1317,7 @@ export const STAIRS: Flight[] = [
   // inner flight, against the wall: turn landing up toward true north to L2
   { from: [175.7, TURN_Y, -61.4], to: [184.2, L2, -61.4], width: 4.2 },
   // north face flight: L2 landing up to the wing roof (A102 L3 "DN")
-  { from: [204.8, L2, -57.9], to: [204.8, H.l3, -30.2], width: 4.2 },
+  { from: [NORTH_FLIGHT_X, L2, -57.9], to: [NORTH_FLIGHT_X, H.l3, -30.2], width: NORTH_FLIGHT_W },
 ];
 // The Level 6 South Deck's two stairs (3/G160 SE axon, A402 south; Collin
 // 2026-11-26, revised 2026-11-27), both inside the central gable's open bay,
@@ -1184,7 +1349,9 @@ export const DECK_STAIRS: Flight[] = [
   },
 ];
 // railTop: guard top elevation when it must meet another guard (default y + STAIR.guard)
-export type Landing = { name: string; y: number; poly: XZ[]; rail: XZ[]; railTop?: number };
+// railJoinEnd: a point along the guard its rail's end meets on a shared post
+// (the rails miter there)
+export type Landing = { name: string; y: number; poly: XZ[]; rail: XZ[]; railTop?: number; railJoinEnd?: XZ };
 export const STAIR_LANDINGS: Landing[] = [
   {
     name: "west turn landing",
@@ -1207,8 +1374,8 @@ export const STAIR_LANDINGS: Landing[] = [
     y: L2,
     poly: [
       [184.2, -64.5],
-      [206.9, -63.5],
-      [206.9, -57.9],
+      [NORTH_FLIGHT_OUT, -63.5],
+      [NORTH_FLIGHT_OUT, -57.9],
       [GX.g13, -57.9],
       [GX.g13, WING_WEST.z13],
       [184.2, -58.4],
@@ -1216,8 +1383,8 @@ export const STAIR_LANDINGS: Landing[] = [
     rail: [
       [184.2, -63.6],
       [184.2, -64.5],
-      [206.9, -63.5],
-      [206.9, -57.9],
+      [NORTH_FLIGHT_OUT, -63.5],
+      [NORTH_FLIGHT_OUT, -57.9],
     ],
   },
   {
@@ -1227,16 +1394,21 @@ export const STAIR_LANDINGS: Landing[] = [
     y: H.l3,
     poly: [
       [GX.g13, NORTH_STAIR_GAP.z0],
-      [206.9, NORTH_STAIR_GAP.z0],
-      [206.9, NORTH_STAIR_GAP.z1],
+      [NORTH_FLIGHT_OUT, NORTH_STAIR_GAP.z0],
+      [NORTH_FLIGHT_OUT, NORTH_STAIR_GAP.z1],
       [GX.g13, NORTH_STAIR_GAP.z1],
     ],
+    // from the flight guard's last post (on the top tread, now landing)
+    // round the deck to the roof guard's end post just inside the parapet,
+    // one post shared (Collin 2026-11-29); rails are given on the deck's
+    // edges, the guard stands STEEL_STAIR.guardCL inside them
     rail: [
-      [206.9, NORTH_STAIR_GAP.z0],
-      [206.9, NORTH_STAIR_GAP.z1],
-      [GX.g13, NORTH_STAIR_GAP.z1],
+      [NORTH_FLIGHT_OUT, NORTH_STAIR_GAP.z0 - NORTH_TREAD / 2],
+      [NORTH_FLIGHT_OUT, NORTH_STAIR_GAP.z1],
+      [GX.g13 - WING_ROOF.guardIn, NORTH_STAIR_GAP.z1],
     ],
     railTop: WING_ROOF.guardTop,
+    railJoinEnd: [GX.g13 - WING_ROOF.guardIn, NORTH_STAIR_GAP.z1 + 1], // the roof guard, along the wall
   },
 ];
 
@@ -1308,6 +1480,28 @@ export const WINDOW_SETTINGS: Record<WindowSetting, { setback: number; sillProud
   concrete: { setback: 4.875 / 12, sillProud: 0.5 / 12 }, // assumed like brick
 };
 
+// OBE Series 3000XT details (2 x 4-1/2", center set, 1" insulating glass),
+// from the 3D asset library's Storefront Window in Brick (OBE H0701, H0710,
+// H0712, V0702, V0706), inches: each member a front and a back box with the
+// glazing pocket between, the glass two 1/4" panes on a 1/2" air space with
+// a spacer bar, held by black wedge gaskets; a 1" head receptor, a 1/2" sill
+// receptor with its room-side leg turned up and 5/16" weep slots at each
+// mid-lite, 3/8" sealant joints. Used for the Tree Box (Collin 2026-11-29).
+export const OBE_3000XT = {
+  joint: 3 / 8,
+  sillRec: 1 / 2,
+  headRec: 1,
+  recT: 1 / 8,
+  recUp: 1.9, // the sill receptor's room-side leg
+  bite: 1 / 2, // glass edge into the pocket
+  pane: 1 / 4,
+  air: 1 / 2,
+  spacer: 3 / 8,
+  gasketLip: 1 / 16,
+  weep: [5 / 16, 1 / 8] as [number, number],
+  colors: { gasket: "#0c0c0d", spacer: "#9a9c9e", sealant: "#3c3c3e" },
+  paneOpacity: 0.12, // each pane; the two read about like one clear lite
+};
 export const WINDOW_COLORS = {
   frame: "#1b1b1d", // black anodized
   glass: "#f2c48a", // the drawing windows' warm glass
@@ -1329,7 +1523,8 @@ export const ROUND_W22 = { d: 35, dlo: 30 };
 export const RAKED_W6 = { angle: 28.61, along: 180.375, end: 26.625 };
 
 const eq = (n: number) => Array.from({ length: n }, () => 1);
-const TREEBOX_SILL = H.l2 + 4; // frame bottom (2/A102, frame sheets)
+const TREEBOX_SILL = H.l2 + TREE_BOX.frameAt; // 4'-6" over Level 2 (Collin 2026-11-29)
+const TREEBOX_H = TREE_BOX.storefrontH * 12; // 4'-8" (A638)
 // A402 grid K to G, Level 4 (Collin 2026-11-28): an existing full-width
 // opening, modified. The glazed overhead door at the corner column (OHD in
 // WINDOWS); beside it to the grid-G column, corrugated metal infill whose head
@@ -1554,9 +1749,9 @@ export const WINDOWS: WindowSpec[] = [
   { tag: "W29", wall: "E", u: 128.585, y0: 14.37, w: 143.5, h: 91.5, cols: [36.75, 62, 36.75], rows: [87], sys: "SF" },
   // ---- true east, wing oblique wall
   { tag: "W30", wall: "EW", u: 149.87, y0: 14.37, w: 173.5, h: 87.5, cols: [45.75, 74, 45.75], rows: [83], sys: "SF" },
-  { tag: "W26", wall: "EW", u: 149.87, y0: 4.48, w: 173.5, h: 65.5, cols: [45.75, 74, 45.75], rows: [61], sys: "SF" },
+  { tag: "W26", wall: "EW", u: 149.87, y0: 4.48, w: 173.5, h: 65.5, cols: [45.75, 74, 45.75], rows: [61], sys: "SF", stoneSill: true },
   { tag: "W31", wall: "EW", u: 191.6, y0: 14.37, w: 197.5, h: 87.5, cols: [52.25, 85, 52.25], rows: [83], sys: "SF" },
-  { tag: "W27", wall: "EW", u: 191.56, y0: 6.84, w: 197.5, h: 37.5, cols: [48, 93.5, 48], rows: [33], sys: "SF" },
+  { tag: "W27", wall: "EW", u: 191.56, y0: 6.84, w: 197.5, h: 37.5, cols: [48, 93.5, 48], rows: [33], sys: "SF", stoneSill: true },
   // ---- stair tower, east face (4/A934 setting)
   { tag: "WW20", wall: "ET", u: 73.1, y0: 44.9, w: 36, h: 72, cols: [31.5], rows: [66], sys: "WW" },
   { tag: "WW21", wall: "ET", u: 84.6, y0: 47.15, w: 30, h: 120, cols: [25.5], rows: [114], sys: "WW" },
@@ -1565,9 +1760,9 @@ export const WINDOWS: WindowSpec[] = [
   { tag: "CW6", wall: "ET", u: 78.54, y0: 85.07, w: 143, h: 143, cols: [], rows: [], sys: "CW", shape: "round" },
   // ---- TreeBox (Collin 2026-11-27): Level 2 glazing boxing in the light
   // well, right under the edges of the roof grate (2/A102); set on the well walls
-  { tag: "W32", wall: "LB", u: (LIGHT_WELL.x[0] + LIGHT_WELL.x[1]) / 2, y0: TREEBOX_SILL, w: 232.5, h: 67.5, cols: eq(4), rows: [63], sys: "SF" },
-  { tag: "W33", wall: "LS", u: (LIGHT_WELL.z0 + wingEastZ(LIGHT_WELL.x[0]) - 1) / 2, y0: TREEBOX_SILL, w: 139.5, h: 67.5, cols: eq(2), rows: [63], sys: "SF" },
-  { tag: "W34", wall: "LN", u: (LIGHT_WELL.z0 + wingEastZ(LIGHT_WELL.x[1]) - 1) / 2, y0: TREEBOX_SILL, w: 55.5, h: 67.5, cols: [51.5], rows: [63], sys: "SF" },
+  { tag: "W32", wall: "LB", u: (LIGHT_WELL.x[0] + LIGHT_WELL.x[1]) / 2, y0: TREEBOX_SILL, w: 232.5, h: TREEBOX_H, cols: eq(4), rows: [1], sys: "SF" },
+  { tag: "W33", wall: "LS", u: (LIGHT_WELL.z0 + wingEastZ(TREE_BOX_CL.x[0]) - 1) / 2, y0: TREEBOX_SILL, w: 139.5, h: TREEBOX_H, cols: eq(2), rows: [1], sys: "SF" },
+  { tag: "W34", wall: "LN", u: (LIGHT_WELL.z0 + wingEastZ(TREE_BOX_CL.x[1]) - 1) / 2, y0: TREEBOX_SILL, w: 55.5, h: TREEBOX_H, cols: [51.5], rows: [1], sys: "SF" },
 
   // ---- true west, main face (sheet 201)
   { tag: "WW3", wall: "W", u: 65.87, y0: 40.25, w: 185, h: 104, cols: [48, 80, 48], rows: [24.875, 70.875], sys: "WW" },
@@ -1998,6 +2193,8 @@ export const DRAWING_ERASES: DrawingErase[] = [
   { name: "wing west wall", sheet: "west", u: [GX.g9, GX.g13], y: [GRADE, WING_ROOF.cap] },
   // and its north wall (WING_NORTH_BRICK)
   { name: "wing north wall", sheet: "north", u: [WING_WEST.z13, WING_EAST.z13], y: [GRADE, WING_ROOF.cap] },
+  // and its east wall (WING_EAST_BRICK)
+  { name: "wing east wall", sheet: "east", u: [GX.g10, GX.g13], y: [GRADE, WING_ROOF.cap] },
   // the strip window the south sheet draws above the entry vestibule's roof,
   // where it lands on the stair tower's south side: not there (Collin 2026-11-27)
   { name: "tower south, above the vestibule roof", sheet: "south", u: [GZ.B + 0.05, 0.4], y: [9.5, 12.5] },
