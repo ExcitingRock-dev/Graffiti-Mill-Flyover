@@ -185,11 +185,95 @@ export const TOWER_OPEN = {
   y0: H.l3, // deck at 124'-0"
   y1: H.l4, // upper tower starts at 138'-0"
   slab: 1.2,
-  beam: 2, // beam band under the upper tower (403: ~136'-138')
-  col: 0.9,
-  guard: 3.5,
+  // the "band" under the upper tower is a ring of I-beams framing into the
+  // columns (Collin 2026-12-05), taken as W24x55 (~2' deep like the 403 band),
+  // tops at Level 4
+  beam: { d: 23.57 / 12, bf: 7.01 / 12, tf: 0.505 / 12, tw: 0.395 / 12 },
+  // The "Fish-Bowl" (Collin 2026-12-05, from the floor plan): no guard; the
+  // corner columns are wide flanges (taken as W10x49), flanges running along
+  // z (east-west), web along x; the steel and its bracing set back from the
+  // open faces (south, east, north) by `setback`; the back pair stands on
+  // the building's brick face as before
+  column: { d: 9.98 / 12, bf: 10.0 / 12, tf: 0.56 / 12, tw: 0.34 / 12 },
+  // was 10" (Collin 2026-12-05); moved to 12" so the tower's stud walls
+  // (TOWER_WALL, ~9.8" thick) pass outside the columns (Collin 2026-12-05:
+  // "closer to 12" to 14"")
+  setback: 12 / 12,
+  // bracing (Collin 2026-12-05): 2" round steel tube, each end welded to the
+  // face of the I-beam it meets; where two cross, one passes in front of the
+  // other (the south-low -> north-high one in front, on the east face)
+  brace: 2 / 12,
   // door from the building: position along x is an estimate (not dimensioned)
   door: { x: [72.5, 76] as [number, number], h: 7.5 },
+};
+
+// The Stair 1 tower's walls in 3D (Collin 2026-12-05), from A632 1/ & 2/
+// ("Base of wall at tower", 3" = 1'-0", measured). Layers from the outside
+// face in, inches: PM4 corrugated metal panel, a clip-and-rail cavity,
+// continuous mineral-wool insulation (Ci), air & water barrier on glass-mat
+// sheathing, 3-5/8" cold-formed steel studs with batts, gypsum board. The
+// studs run outside the tower's steel columns. Colors are placeholders
+// except the panel (new white corrugated, Collin 2026-11-26).
+export const TOWER_WALL = {
+  panel: 1,
+  cavity: 7 / 8,
+  ci: 3,
+  awb: 1 / 16,
+  sheathing: 5 / 8,
+  stud: 3 + 5 / 8,
+  gyp: 5 / 8,
+  studFlange: 1 + 5 / 8,
+  studT: 1 / 16, // drawn a little heavier than 18 ga so it reads
+  studOC: 16,
+  rail: { h: 3, oc: 24 }, // horizontal hat rails in the cavity (panels run vertical)
+  // the PM4 panel in real 3D (Collin 2026-12-05: "give it depth"): a sine
+  // corrugation, 7/8" deep at the 3" pitch the old texture drew, ribs
+  // running vertical; flat trim 1-1/2" wide frames every opening and wraps
+  // the two outside corners (3" each way), standing 1/8" proud of the crests
+  corrugation: { depth: 7 / 8, pitch: 3, steps: 12 },
+  trim: { w: 1.5, corner: 3, proud: 1 / 8 },
+  // trim closing the wall's underside over the open level
+  soffitT: 1 / 8,
+  // the base, A632 1/ (Collin 2026-12-05: "start with the wall base"), inches
+  // above the exterior slab, which here is the Level 1 walkway deck round the
+  // tower (DECKS "L1 south + east deck", at Level 1): the studs, sheathing and
+  // gypsum stand on the concrete foundation wall, its top 1'-0" above the
+  // slab and its outer face on the sheathing's face; the panel, rails and Ci
+  // carry on down past it and stop 2" above the slab on a base flashing / Ci
+  // starter with a hemmed drip. Below the flashing, 2" rigid insulation
+  // ('CI12') with protection board on the foundation, down past grade.
+  // (2/A632, the concrete curb with a sloped cap, is the other base
+  // condition; which face takes which is not keyed in the 040 set.)
+  base: { slab: 0, concreteTop: 12, panelStop: 2, foundation: 12, ci12: 2, flashT: 1 / 16, drip: 1.5, over: 1 / 2 },
+  // the lower walls rise to the open level's floor (Collin 2026-12-05) and
+  // take a prefinished metal coping: top plate with a drip leg outside
+  cap: { t: 1 / 8, leg: 2, over: 1 / 2 },
+  colors: {
+    ci: "#c8b68a",
+    awb: "#3f5b7a",
+    sheathing: "#d6b04e",
+    stud: "#a7abae",
+    batt: "#e9d79a",
+    gyp: "#ecebe6",
+    rail: "#8f9396",
+    trim: "#e8e7e2",
+    panel: "#f2f2ee", // new white steel (the newWhite corrugated look)
+    slab: "#bebdb8",
+    foundation: "#bebdb8",
+    protection: "#a5a29a",
+    pan: "#a3a6a8",
+  },
+};
+// The tower's floors (Collin 2026-12-05): 6" concrete slabs that stop at the
+// walls' inside face, poured on a composite steel deck pan (TR60-like
+// trapezoidal ribs, here 2" deep at 12" pitch, running north-south) carried
+// by horizontal I-beams: a ring on the column lines plus one beam across the
+// middle (taken as W12x26; under Level 4 the ring is the W24 beams).
+export const TOWER_FLOOR = {
+  slab: 6,
+  rib: { depth: 2, pitch: 12, low: 4.5, high: 4.5 }, // low = flat on the beams
+  panT: 1 / 16, // drawn a little heavier than the real gauge so it reads
+  beam: { d: 12.22 / 12, bf: 6.49 / 12, tf: 0.38 / 12, tw: 0.23 / 12 },
 };
 
 // Glazed entry vestibule at the tower's south side, grid 4 -> tower (A100
@@ -2279,6 +2363,47 @@ export const OBE_TCR225 = {
   recUp: 2.125, // the sill receptor's room-side leg
   bulb: 5 / 16,
   weep: [5 / 16, 5 / 32] as [number, number], // at each vertical
+};
+// OBE Reliance-TC Type I curtain wall details (in), after the 3D asset
+// library's Reliance Curtainwall - 5.2 (Reliance details H3501 head, V7501
+// jamb, V7502 intermediate vertical). Every member the same 2-1/2" x 6"
+// section, front to back: snap cover over the pressure plate, exterior
+// gasket, the 1" IGU, interior gasket, then the tube, with a 3/4" nose (the
+// isolator the pressure plate screws into) between the glass edges. Zone
+// glazed: two weep slots per lite in the horizontal cover below it
+// (Collin 2026-12-05)
+export const OBE_RELIANCE = {
+  sight: 2.5,
+  depth: 6,
+  cover: 5 / 8, // snap cover and pressure plate
+  gasket: 3 / 16, // exterior and interior gaskets
+  pane: 1 / 4,
+  air: 1 / 2,
+  nose: 3 / 4,
+  edge: 5 / 8, // glass edge past the sightline
+  gasketBand: 3 / 8,
+  gasketLip: 1 / 16,
+  spacer: 3 / 8,
+  joint: 1 / 2, // shim, backer rod and sealant all round the perimeter
+  weep: { w: 5 / 16, h: 1 / 8, fromEnd: 3 },
+};
+// The Fish-Bowl's curtain walls (Collin 2026-12-05): the open level's south,
+// east and north sides glazed with OBE Reliance (OBE_RELIANCE), one frame per
+// side spanning the wall opening outside the steel, each with a single
+// intermediate vertical making two equal lites. The three meet at the two
+// outside corners per Reliance V7515 (90 deg outside corner, 2 mullion): each
+// frame's end jamb stops 6" short of the other frame's face plane, so the two
+// jambs pinwheel, and a 1/8" formed aluminum closure wraps the 5-1/2" corner
+// box, with 1/2" backer rod and sealant joints to the jamb caps. The west
+// ends meet the building's brick face on a 1/2" joint. The frames sit on the
+// lower wall's coping and under the upper wall's soffit, 1/2" joints.
+// face: cover face behind the tower's outer face (in), chosen so the glass
+// lines up with the wall's continuous insulation (TOWER_WALL.ci); the frames
+// then stand 4-1/8" clear of the columns
+export const FISHBOWL_CW = {
+  face: 1 + 7 / 8,
+  lites: 2,
+  corner: { closure: 5.5, t: 1 / 8, ret: 1 }, // ret: the closure's legs turned in at the joints
 };
 export const WINDOW_COLORS = {
   frame: "#1b1b1d", // black anodized

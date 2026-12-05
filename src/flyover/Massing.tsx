@@ -5,7 +5,7 @@ import { concreteTexture } from "./concrete";
 import { TanBrickWall, TanBrickWallSpec } from "./TanBrick";
 import { SpeakeasyWall } from "./SpeakeasyWall";
 import { EastDoorBay, EAST_DOOR_BAY_CUT } from "./EastDoorBay";
-import { DRAWING_PROUD, MAIN_CORE_POCKETS, PRECAST_POCKETS, TOWER_POCKETS } from "./windowGeometry";
+import { DRAWING_PROUD, MAIN_CORE_POCKETS, PRECAST_POCKETS } from "./windowGeometry";
 import { Windows } from "./Windows";
 import { splitAround, TubeGuard, type Join, type Rect } from "./TubeGuard";
 import { BrickFacades } from "./BrickFacades";
@@ -14,6 +14,9 @@ import { EntryVestibule } from "./EntryVestibule";
 import { WingInterior } from "./WingInterior";
 import { MainInterior } from "./MainInterior";
 import { worldUV } from "./uv";
+import { subtractAll, subtractBox } from "./boxes";
+import { slabOnPan, TowerWall, TOWER_WALL_DEPTH } from "./TowerWall";
+import { FishbowlCurtainWall } from "./FishbowlCurtainWall";
 import {
   EAST_ROOF_EDGE,
   ELEVATOR,
@@ -32,6 +35,8 @@ import {
   Flight,
   FrameEdge,
   TOWER_OPEN,
+  TOWER_FLOOR,
+  TOWER_WALL,
   HEAD_HOUSE,
   EAVE,
   HG_ROOF_EXTENSION,
@@ -865,30 +870,42 @@ const Frame: React.FC = () => {
   );
 };
 
-// A straight steel member between two 3D points (braces)
-const Member: React.FC<{
+// A round steel tube between two points, each end cut to lie flat on an
+// axis-aligned face (the I-beam it is welded to): `ends` gives, per end, the
+// axis the face is square to; the centerline ends on the face.
+const WeldedTube: React.FC<{
   from: [number, number, number];
   to: [number, number, number];
-  size?: number;
+  d: number;
+  ends: ["x" | "z", "x" | "z"];
   color?: string;
-}> = ({ from, to, size = 0.5, color = C.metal }) => {
-  const { pos, quat, len } = useMemo(() => {
+}> = ({ from, to, d, ends, color = C.metal }) => {
+  const geo = useMemo(() => {
     const a = new THREE.Vector3(...from);
     const b = new THREE.Vector3(...to);
-    const dir = b.clone().sub(a);
-    const q = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(1, 0, 0),
-      dir.clone().normalize(),
-    );
-    return {
-      pos: a.clone().add(b).multiplyScalar(0.5),
-      quat: q,
-      len: dir.length(),
-    };
-  }, [from, to]);
+    const len = a.distanceTo(b);
+    const dir = b.clone().sub(a).normalize();
+    const u = new THREE.Vector3(0, 1, 0).cross(dir);
+    if (u.lengthSq() < 1e-6) u.set(1, 0, 0);
+    u.normalize();
+    const w = dir.clone().cross(u).normalize();
+    const g = new THREE.CylinderGeometry(d / 2, d / 2, 1, 20, 1, false);
+    const pos = g.attributes.position;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      const t = pos.getY(i) + 0.5; // 0 at from, 1 at to
+      const v = u.clone().multiplyScalar(pos.getX(i)).add(w.clone().multiplyScalar(pos.getZ(i)));
+      p.copy(dir).multiplyScalar(t * len).add(a).add(v);
+      // slide the end ring along the axis onto its face
+      const ax = t < 0.5 ? ends[0] : ends[1];
+      p.addScaledVector(dir, -v[ax] / dir[ax]);
+      pos.setXYZ(i, p.x, p.y, p.z);
+    }
+    g.computeVertexNormals();
+    return g;
+  }, [from, to, d, ends]);
   return (
-    <mesh position={pos} quaternion={quat}>
-      <boxGeometry args={[len, size, size]} />
+    <mesh geometry={geo}>
       <meshLambertMaterial color={color} />
     </mesh>
   );
@@ -898,47 +915,128 @@ const Member: React.FC<{
 const TowerOpenLevel: React.FC = () => {
   const { x0, x1, z0, z1 } = TOWER;
   const o = TOWER_OPEN;
-  const c = o.col / 2;
-  const yb = o.y1 - o.beam; // underside of the beam band
-  const e = 0.35; // guard set just inside the slab edge
+  const W = o.column;
+  const B = o.beam;
+  // the columns run the tower's full height, Level 1 to under the roof,
+  // inside the 3D walls (TowerWall) above and below the open level
+  const colY: Range = [0, TOWER.eave - 0.1];
+  const yb = o.y1 - B.d; // underside of the beams
+  // column centers: set back from the south (x0), north (x1) and east (z1)
+  // faces; the back pair on the brick face (z0 + DRAWING_PROUD)
+  const cx: Range = [x0 + o.setback + W.d / 2, x1 - o.setback - W.d / 2];
+  const cz: Range = [z0 + DRAWING_PROUD + W.bf / 2, z1 - o.setback - W.bf / 2];
+  // the bracing in the plane of the columns' webs and the front flanges' line
+  const bz = cz[1];
+  // a ring of I-beams with its top at `top` (Collin 2026-12-05): east and
+  // back beams run along x between the column pairs' flange faces; south and
+  // north beams run along z inside the columns' flanges to their webs; one
+  // W12 across the middle (along z, coped to clear the ring's flanges) carries
+  // the deck pan's ribs at mid-span. Each: two flanges and a web.
+  type WF = { d: number; bf: number; tf: number; tw: number };
+  const ring = (top: number, R: WF, key: string) => {
+    const bot = top - R.d;
+    const S = TOWER_FLOOR.beam;
+    const xm = (cx[0] + cx[1]) / 2;
+    const line = (z: number) => (z < z1 / 2 ? "none" : C.lineOnDark);
+    return (
+      <group key={key}>
+        {cz.map((z) => {
+          const xs: Range = [cx[0] + W.d / 2, cx[1] - W.d / 2];
+          return (
+            <group key={`x${z}`}>
+              <BoxXYZ x={xs} y={[top - R.tf, top]} z={[z - R.bf / 2, z + R.bf / 2]} color={C.metal} lineColor={line(z)} />
+              <BoxXYZ x={xs} y={[bot, bot + R.tf]} z={[z - R.bf / 2, z + R.bf / 2]} color={C.metal} lineColor={line(z)} />
+              <BoxXYZ x={xs} y={[bot + R.tf, top - R.tf]} z={[z - R.tw / 2, z + R.tw / 2]} color={C.metal} lineColor={line(z)} />
+            </group>
+          );
+        })}
+        {cx.map((x) => {
+          const zs: Range = [cz[0] + W.tw / 2, cz[1] - W.tw / 2];
+          return (
+            <group key={`z${x}`}>
+              <BoxXYZ x={[x - R.bf / 2, x + R.bf / 2]} y={[top - R.tf, top]} z={zs} color={C.metal} lineColor={C.lineOnDark} />
+              <BoxXYZ x={[x - R.bf / 2, x + R.bf / 2]} y={[bot, bot + R.tf]} z={zs} color={C.metal} lineColor={C.lineOnDark} />
+              <BoxXYZ x={[x - R.tw / 2, x + R.tw / 2]} y={[bot + R.tf, top - R.tf]} z={zs} color={C.metal} lineColor={C.lineOnDark} />
+            </group>
+          );
+        })}
+        {(() => {
+          const sb = top - S.d;
+          const zf: Range = [cz[0] + R.bf / 2, cz[1] - R.bf / 2];
+          const zw: Range = [cz[0] + R.tw / 2, cz[1] - R.tw / 2];
+          return (
+            <group>
+              <BoxXYZ x={[xm - S.bf / 2, xm + S.bf / 2]} y={[top - S.tf, top]} z={zf} color={C.metal} lineColor={C.lineOnDark} />
+              <BoxXYZ x={[xm - S.bf / 2, xm + S.bf / 2]} y={[sb, sb + S.tf]} z={zf} color={C.metal} lineColor={C.lineOnDark} />
+              <BoxXYZ x={[xm - S.tw / 2, xm + S.tw / 2]} y={[sb + S.tf, top - S.tf]} z={zw} color={C.metal} lineColor={C.lineOnDark} />
+            </group>
+          );
+        })()}
+      </group>
+    );
+  };
+  // floors: 6" slabs on steel deck pans, stopping at the walls' inside face
+  const F = TOWER_FLOOR;
+  const T = TOWER_WALL_DEPTH;
+  const deckTop = o.y0;
+  const l4Top = o.y1 + F.slab / 12;
+  const floors = useMemo(
+    () => [deckTop, l4Top].map((top) => slabOnPan(top, [x0 + T, x1 - T], [z0, z1 - T], F.slab, F.rib, F.panT)),
+    [deckTop, l4Top, x0, x1, z0, z1, T, F],
+  );
   return (
     <group>
-      {/* deck slab */}
-      <BoxXYZ
-        x={[x0, x1]}
-        y={[o.y0 - o.slab, o.y0]}
-        z={[z0, z1]}
-        color={C.deck} // decking (lavender deck hatch on the axons)
-      />
-      {/* beam band under the upper tower */}
-      <BoxXYZ
-        x={[x0, x1]}
-        y={[yb, o.y1]}
-        z={[z0, z1]}
-        color={C.metal}
-        lineColor={C.lineOnDark}
-      />
-      {/* corner columns; the back pair stands on the 3D brick's face
+      {/* the open level's floor and the upper tower's Level 4 floor */}
+      {floors.map((f, i) => (
+        <group key={i}>
+          <mesh geometry={f.concrete}>
+            <meshLambertMaterial color={i === 0 ? C.deck : TOWER_WALL.colors.slab} />
+          </mesh>
+          <mesh geometry={f.pan}>
+            <meshLambertMaterial color={TOWER_WALL.colors.pan} side={THREE.DoubleSide} />
+          </mesh>
+          {/* the ribs' folds outlined: from below every face gets the same light */}
+          <Outline geometry={f.pan} color={C.lineOnDark} />
+        </group>
+      ))}
+      {/* beams under the open level's deck pan (W12) and under Level 4 (W24) */}
+      {ring(deckTop - F.slab / 12, F.beam, "deck")}
+      {ring(o.y1, B, "l4")}
+      {/* corner columns, wide flanges: two flanges across x (running along
+          z) and the web between; the back pair stands on the 3D brick's face
           (z0 + DRAWING_PROUD; BRICK_FACADES), not into it (Collin 2026-11-27) */}
-      {[x0 + c, x1 - c].flatMap((x) =>
-        [z0 + DRAWING_PROUD + c, z1 - c].map((z) => (
-          <BoxXYZ
-            key={`${x}${z}`}
-            x={[x - c, x + c]}
-            y={[o.y0, yb]}
-            z={[z - c, z + c]}
-            color={C.metal}
-            // no outline on the back pair: their edges lie in the brick face
-            // and show through the joints as a dashed line (Collin 2026-11-27)
-            lineColor={z < z1 / 2 ? "none" : C.lineOnDark}
-          />
-        )),
+      {cx.flatMap((x) =>
+        cz.map((z) => {
+          // no outline on the back pair: their edges lie in the brick face
+          // and show through the joints as a dashed line (Collin 2026-11-27)
+          const line = z < z1 / 2 ? "none" : C.lineOnDark;
+          const zs: Range = [z - W.bf / 2, z + W.bf / 2];
+          return (
+            <group key={`${x}${z}`}>
+              <BoxXYZ x={[x - W.d / 2, x - W.d / 2 + W.tf]} y={colY} z={zs} color={C.metal} lineColor={line} />
+              <BoxXYZ x={[x + W.d / 2 - W.tf, x + W.d / 2]} y={colY} z={zs} color={C.metal} lineColor={line} />
+              <BoxXYZ x={[x - W.d / 2 + W.tf, x + W.d / 2 - W.tf]} y={colY} z={[z - W.tw / 2, z + W.tw / 2]} color={C.metal} lineColor={line} />
+            </group>
+          );
+        }),
       )}
-      {/* X-bracing on the east face, single diagonals on south and north */}
-      <Member from={[x0 + c, o.y0 + 0.5, z1 - c]} to={[x1 - c, yb, z1 - c]} />
-      <Member from={[x1 - c, o.y0 + 0.5, z1 - c]} to={[x0 + c, yb, z1 - c]} />
-      <Member from={[x0 + c, o.y0 + 0.5, z1 - c]} to={[x0 + c, yb, z0 + 0.4]} />
-      <Member from={[x1 - c, o.y0 + 0.5, z1 - c]} to={[x1 - c, yb, z0 + 0.4]} />
+      {/* bracing, 2" round tube (Collin 2026-12-05). East face: an X between
+          the front pair, each end welded to a column's inner flange face; the
+          south-low -> north-high tube passes in front (east), the other behind,
+          so they just touch where they cross. South and north faces (Collin 2026-12-05): an X
+          each in the columns' web line, ends welded to the webs; the tube
+          rising toward the back passes outside, the other inside. */}
+      <WeldedTube from={[cx[0] + W.d / 2, o.y0 + 0.5, bz + o.brace / 2]} to={[cx[1] - W.d / 2, yb, bz + o.brace / 2]} d={o.brace} ends={["x", "x"]} />
+      <WeldedTube from={[cx[0] + W.d / 2, yb, bz - o.brace / 2]} to={[cx[1] - W.d / 2, o.y0 + 0.5, bz - o.brace / 2]} d={o.brace} ends={["x", "x"]} />
+      {cx.flatMap((x, i) => {
+        const out = (i === 0 ? -1 : 1) * (o.brace / 2); // toward the open face
+        const zf = cz[1] - W.tw / 2;
+        const zb = cz[0] + W.tw / 2;
+        return [
+          <WeldedTube key={`a${x}`} from={[x + out, o.y0 + 0.5, zf]} to={[x + out, yb, zb]} d={o.brace} ends={["z", "z"]} />,
+          <WeldedTube key={`b${x}`} from={[x - out, yb, zf]} to={[x - out, o.y0 + 0.5, zb]} d={o.brace} ends={["z", "z"]} />,
+        ];
+      })}
       {/* back wall: the building's 3D brick (BRICK_FACADES), the door set in
           its opening */}
       <BoxXYZ
@@ -948,17 +1046,7 @@ const TowerOpenLevel: React.FC = () => {
         color={C.metal}
         lineColor={C.lineOnDark}
       />
-      {/* mesh guard on the three open sides */}
-      <Railing
-        path={[
-          [x0 + e, z0 + 0.4],
-          [x0 + e, z1 - e],
-          [x1 - e, z1 - e],
-          [x1 - e, z0 + 0.4],
-        ]}
-        y={o.y0}
-        h={o.guard}
-      />
+      {/* no guard (Collin 2026-12-05) */}
     </group>
   );
 };
@@ -982,24 +1070,6 @@ const Rings: React.FC = () => (
 
 type Range = [number, number];
 type Box3 = { x: Range; y: Range; z: Range };
-// box A minus box B, as up to six boxes
-const subtractBox = (A: Box3, B: Box3): Box3[] => {
-  const cut = (a: Range, b: Range): Range => [Math.max(a[0], b[0]), Math.min(a[1], b[1])];
-  const ix = cut(A.x, B.x);
-  const iy = cut(A.y, B.y);
-  const iz = cut(A.z, B.z);
-  if (ix[0] >= ix[1] || iy[0] >= iy[1] || iz[0] >= iz[1]) return [A];
-  const out: Box3[] = [];
-  if (A.x[0] < ix[0]) out.push({ ...A, x: [A.x[0], ix[0]] });
-  if (ix[1] < A.x[1]) out.push({ ...A, x: [ix[1], A.x[1]] });
-  if (A.y[0] < iy[0]) out.push({ x: ix, y: [A.y[0], iy[0]], z: A.z });
-  if (iy[1] < A.y[1]) out.push({ x: ix, y: [iy[1], A.y[1]], z: A.z });
-  if (A.z[0] < iz[0]) out.push({ x: ix, y: iy, z: [A.z[0], iz[0]] });
-  if (iz[1] < A.z[1]) out.push({ x: ix, y: iy, z: [iz[1], A.z[1]] });
-  return out;
-};
-const subtractAll = (boxes: Box3[], holes: Box3[]) =>
-  holes.reduce((acc, h) => acc.flatMap((b) => subtractBox(b, h)), boxes);
 // nothing above the precast tower's roof (the core stops 0.2 short of the
 // elevator enclosure's north wall so the two faces don't fight)
 const aboveTower: Box3 = {
@@ -1166,34 +1236,6 @@ const westRoofEdgePoly = (): XZ[] => {
     [c.x0, e.z[1]],
     [e.x[0], e.z[1]],
   ];
-};
-
-// The round-window stair tower's body: new, clean white corrugated steel on
-// every face (Collin 2026-11-26); its drawings lay only the windows over it
-const TowerSkin: React.FC = () => {
-  const tex = useMemo(() => corrugatedTexture(1, 1, 17, "newWhite"), []);
-  const geos = useMemo(
-    () =>
-      (
-        [
-          [-1.2, TOWER_OPEN.y0 - TOWER_OPEN.slab],
-          [TOWER_OPEN.y1, TOWER.eave],
-        ] as Range[]
-      )
-        // window openings cut in (windowGeometry.ts)
-        .flatMap((y) => subtractAll([{ x: [TOWER.x0, TOWER.x1], y, z: [TOWER.z0, TOWER.z1] }], TOWER_POCKETS))
-        .map((b) => worldUV(boxAt(b.x, b.y, b.z))),
-    [],
-  );
-  return (
-    <group>
-      {geos.map((g, i) => (
-        <mesh key={i} geometry={g}>
-          <meshLambertMaterial map={tex} />
-        </mesh>
-      ))}
-    </group>
-  );
 };
 
 // The central gable's south slope carried past its ridge into the raised
@@ -1577,8 +1619,10 @@ export const Massing: React.FC = () => (
     {PIERS.map((p) => (
       <Prism key={p.name} poly={p.poly} y0={p.y0} y1={p.top} color={C.concrete} />
     ))}
-    {/* tower body in new white siding, open between Level 3 and Level 4 */}
-    <TowerSkin />
+    {/* tower walls in 3D, layer by layer (A632), open between Level 3 and
+        Level 4 */}
+    <TowerWall />
+    <FishbowlCurtainWall />
     <TowerOpenLevel />
     <EntryVestibule />
     {/* single-slope roof, high on the west, small eaves (4/G160) */}

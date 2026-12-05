@@ -90,11 +90,6 @@ export type Panel = {
 };
 
 const GRADE = -1.2; // bottom of facades, matches ground plane
-// the stair tower's south and north drawings start at the building's 3D brick
-// face (0.15 off the wall line), not the wall line: standing 0.15 off the
-// tower, they would cut through the brick, and the corner line drawn at their
-// edge showed between the bricks (Collin 2026-11-27)
-const TOWER_SIDE_Z0 = TOWER.z0 + 0.15;
 const eastPanel = (name: string, a: XZ, b: XZ, yTop: number, cut: "east" | "eastTower" = "east"): Panel => ({
   name,
   cut,
@@ -131,13 +126,6 @@ const RAW_PANELS: Panel[] = [
   // the deck's west side steps up to the 177' roof: that step wall is 3D
   // (DECK_STEP_WALL in Massing.tsx)
   eastPanel("east-main-sheds", [TOWER.x1, GZ.B], [GX.g9, GZ.B], NORTH_ROOFLINE),
-  eastPanel(
-    "tower-east",
-    [TOWER.x0, TOWER.z1],
-    [TOWER.x1, TOWER.z1],
-    TOWER.eave,
-    "eastTower",
-  ),
   // wing: drawings cut at the parapet cap; the 3D mesh guard sits above it
   eastPanel("wing-east-a", [GX.g9, GZ.B], [GX.g10, GZ.B], WING_ROOF.cap),
   // one straight oblique wall, grid 10 corner to grid 13 (2/A102)
@@ -197,16 +185,9 @@ const RAW_PANELS: Panel[] = [
       l1: south.l1,
     }),
   ),
-  {
-    name: "tower-south",
-    cut: "southTower",
-    face: "south",
-    a: [TOWER.x0, TOWER_SIDE_Z0],
-    b: [TOWER.x0, TOWER.z1],
-    sx: [south.px(TOWER_SIDE_Z0), south.px(TOWER.z1)],
-    sy: [row(south.l1, TOWER.eave), row(south.l1, GRADE)],
-    l1: south.l1,
-  },
+
+  // (the Stair 1 tower's faces are 3D now, TowerWall.tsx: no drawings on
+  // them, Collin 2026-12-05)
   // ---- true north (A402 right)
   // Split at the two piers that frame the Speakeasy: between them, below the
   // new window head, the drawing is replaced by SpeakeasyWall (3D masonry + glass).
@@ -242,16 +223,7 @@ const RAW_PANELS: Panel[] = [
     sy: [row(north.l1, PRECAST_TOWER.top - 0.3), row(north.l1, H.l3)],
     l1: north.l1,
   },
-  {
-    name: "tower-north",
-    cut: "northTower",
-    face: "north",
-    a: [TOWER.x1, TOWER.z1],
-    b: [TOWER.x1, TOWER_SIDE_Z0],
-    sx: [north.px(TOWER.z1), north.px(TOWER_SIDE_Z0)],
-    sy: [row(north.l1, TOWER.eave), 2440],
-    l1: north.l1,
-  },
+
   {
     name: "north-wing",
     cut: "northWing",
