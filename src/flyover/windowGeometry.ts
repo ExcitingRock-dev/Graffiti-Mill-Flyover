@@ -14,6 +14,10 @@
 import type { TanBrickWallSpec } from "./TanBrick";
 import {
   BRICK_FACADES,
+  H,
+  HM_DOOR,
+  MAIN_L1,
+  NORTH_PRECAST_DOORS,
   CMU_BLOCK,
   DRAWING_ERASES,
   BrickFacade,
@@ -88,6 +92,8 @@ export const WINDOW_WALLS: Record<WindowWall, WallDef> = {
   S: { at: (u) => [GX.g2, u], out: [-1, 0], setting: "brick", face: DRAWING_PROUD, pocket: true, sheet: "south" },
   ST: { at: (u) => [TOWER.x0, u], out: [-1, 0], setting: "tower", face: 0, pocket: true, sheet: "south" },
   N: { at: (u) => [GX.g9, u], out: [1, 0], setting: "brick", face: DRAWING_PROUD, pocket: true, sheet: "north" },
+  // the New Precast Structure's north face, its skin 0.1 proud of grid 9
+  NP: { at: (u) => [GX.g9, u], out: [1, 0], setting: "precast", face: 0.1, pocket: true, sheet: "north" },
   NT: { at: (u) => [TOWER.x1, u], out: [1, 0], setting: "tower", face: 0, pocket: true, sheet: "north" },
   NW: { at: (u) => [GX.g13, u], out: [1, 0], setting: "brick", face: DRAWING_PROUD, pocket: false, sheet: "north" },
   // TreeBox: on the basin walls' centerlines (TREE_BOX_CL), facing into the well
@@ -293,7 +299,9 @@ export const windowPocket = (w: WindowSpec): Box3 | null => {
   const b = outlineBox(outline(w));
   const dep = windowDepths(w);
   const a: Range = [b.a[0] - POCKET_EXTRA, b.a[1] + POCKET_EXTRA];
-  const y: Range = [b.y[0] - POCKET_EXTRA, b.y[1] + POCKET_EXTRA];
+  // down to a door's sill (the core's cut wider than the door there, behind
+  // the drawing)
+  const y: Range = [(w.door ? w.door.y0 : b.y[0]) - POCKET_EXTRA, b.y[1] + POCKET_EXTRA];
   const d: Range = [dep.back - 0.6, 1.0];
   const p = [toWorld(w, a[0], 0, d[0]), toWorld(w, a[1], 0, d[1])];
   return {
@@ -317,12 +325,23 @@ const westStorefrontPocket = (u: Range, y: Range): Box3 => {
     z: [GZ.K - 1.0, back + 0.6],
   };
 };
+// the HM doors on the New Precast Structure's north face (NORTH_PRECAST_DOORS),
+// right through the main core's lining, so the doors show from inside the
+// building (Collin 2026-12-04; was only through their frames' depth)
+const N_DOOR_POCKETS: Box3[] = NORTH_PRECAST_DOORS.doors.map((d) => ({
+  x: [Math.min(GX.g9 + 0.1 - HM_DOOR.frame.depth - 0.3, GX.g9 - MAIN_L1.lining - POCKET_EXTRA), GX.g9 + 1],
+  y: [H.l3 - POCKET_EXTRA, NORTH_PRECAST_DOORS.transomTop + POCKET_EXTRA],
+  z: [Math.min(...d.z) - POCKET_EXTRA, Math.max(...d.z) + POCKET_EXTRA],
+}));
 export const MAIN_CORE_POCKETS = [
-  ...pocketsOn(["E", "W", "WC", "WP", "S", "N"]),
+  // (the main core runs on behind the New Precast Structure: its north face
+  // openings cut it too)
+  ...pocketsOn(["E", "W", "WC", "WP", "S", "N", "NP"]),
+  ...N_DOOR_POCKETS,
   westStorefrontPocket(WEST_L1.door.u, WEST_L1.door.y),
   westStorefrontPocket(WEST_L1_SF.u, WEST_L1_SF.y),
 ];
-export const PRECAST_POCKETS = pocketsOn(["WP"]);
+export const PRECAST_POCKETS = [...pocketsOn(["WP", "NP"]), ...N_DOOR_POCKETS];
 export const TOWER_POCKETS = pocketsOn(["ET", "ST", "NT"]);
 
 // ---- frame members ---------------------------------------------------------
@@ -421,6 +440,9 @@ export const brickFacadeParts = (f: BrickFacade) => {
   for (const w of windows) {
     const o = outline(w);
     if (o.kind === "rect") holes.push({ u: uSpan(w, o.a), y: o.y });
+    // a door in its bottom row runs down below it (WindowSpec.door)
+    const d = doorSpan(w);
+    if (d && o.kind === "rect") holes.push({ u: uSpan(w, d.out), y: [d.y0, o.y[0]] });
   }
   const sills: Box3[] = [];
   for (const w of sillUnder) {
@@ -472,13 +494,40 @@ const facadeClears = BRICK_FACADES.flatMap((f) => {
   });
 });
 
+// a window's door (WindowSpec.door), in local (a, y): the clear opening
+// between its jamb mullions, their outer edges, the sill and the head (the
+// lowest horizontal's underside)
+export const doorSpan = (w: WindowSpec) => {
+  const o = outline(w);
+  if (!w.door || o.kind !== "rect") return null;
+  const sys = WINDOW_SYSTEMS[w.sys];
+  const b = sys.border * IN;
+  const s = sys.sight * IN;
+  const verts = mullionRanges(o.a[0] + b, o.a[1] - b, w.cols, s);
+  const hors = mullionRanges(o.y[0] + b, o.y[1] - b, [...w.rows].reverse(), s);
+  const L = verts[w.door.lites[0] - 1];
+  const R = verts[w.door.lites[1]];
+  if (!L || !R || !hors.length) throw new Error(w.tag + ": a door needs a mullion each side and a horizontal");
+  return { clear: [L[1], R[0]] as Range, out: [L[0], R[1]] as Range, jambs: [L, R], y0: w.door.y0, head: hors[0][0] };
+};
+// the drawing cleared below each such window, where its door runs down
+const doorClears = WINDOWS.flatMap((w) => {
+  const d = doorSpan(w);
+  const sheet = WINDOW_WALLS[w.wall].sheet;
+  if (!d || !sheet) return [];
+  const s = SHEETS[sheet];
+  const ax = uAxis(w);
+  const xs = d.out.map((a) => s.px(ax.toU(a)));
+  return [{ sheet, x0: Math.min(...xs), x1: Math.max(...xs), y0: s.l1 - (w.y0 + 0.1) * PX, y1: s.l1 - d.y0 * PX }];
+});
+
 // drawn windows taken out of the drawings (DRAWING_ERASES in plan.ts)
 const erases = DRAWING_ERASES.map((e) => {
   const s = SHEETS[e.sheet];
   const xs = e.u.map(s.px);
   return { sheet: e.sheet, x0: Math.min(...xs), x1: Math.max(...xs), y0: s.l1 - e.y[1] * PX, y1: s.l1 - e.y[0] * PX, fill: e.fill, repaint: e.repaint };
 });
-export const BRICK_SHEET_CLEARS = [...facadeClears, ...erases.filter((e) => !e.fill && !e.repaint)];
+export const BRICK_SHEET_CLEARS = [...facadeClears, ...doorClears, ...erases.filter((e) => !e.fill && !e.repaint)];
 // areas whose drawn glazing is repainted with the wall (DrawingErase.repaint)
 export const SHEET_REPAINTS = erases.filter((e) => e.repaint);
 // areas painted over instead (DrawingErase.fill)

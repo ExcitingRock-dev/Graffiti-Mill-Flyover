@@ -4,6 +4,7 @@ import {
   CORRUGATED_INFILL,
   GX,
   GZ,
+  MAIN_CLEAR_BELOW,
   HM_DOOR,
   SOUTH_L1,
   SOUTH_L1_OPEN,
@@ -20,7 +21,11 @@ import {
   WEST_L1_SF,
   WEST_L3,
   WEST_HM_DOORS,
+  EAST_HM_DOOR,
   WING_WEST,
+  WING_ROOF,
+  NEW_PRECAST,
+  NORTH_PRECAST_DOORS,
 } from "./plan";
 import { BoxXYZ, C as PALETTE } from "./Massing";
 import { DRAWING_PROUD } from "./windowGeometry";
@@ -136,19 +141,30 @@ export const CorrugatedInfill: React.FC<{
 
 // HM_DOOR in an opening z u, from its sill y[0] to the frame's head y[1];
 // hinge: the side the leaf hangs on, seen from outside (left is -z, west)
-const HMDoor: React.FC<{ u: Range; y: Range; hinge: "left" | "right"; core?: number }> = ({
-  u: [u0, u1],
-  y: [y0, head],
-  hinge,
-  core = S_CORE,
-}) => {
+// fg: a full glass leaf (A910 type FG: stiles, top and bottom rails, glass
+// between); transom: the jambs run on up to top, a bar of its own height over
+// the leaf (head is the bar's top), glass above it; swing "in": the leaf at
+// the frame's inside, hinges not seen from outside
+type HMDoorProps = {
+  u: Range;
+  y: Range;
+  hinge: "left" | "right";
+  core?: number;
+  fg?: { stile: number; top: number; bottom: number };
+  transom?: { top: number; bar: number };
+  swing?: "in" | "out";
+};
+const HMDoor: React.FC<HMDoorProps> = ({ u: [u0, u1], y: [y0, head], hinge, core = S_CORE, fg, transom, swing = "out" }) => {
   const FACE = faceOf(core);
   const D = HM_DOOR;
   const f = D.frame.face;
+  const bar = transom ? transom.bar : f;
   const frameX: Range = [FACE, FACE + D.frame.depth];
   const lf = D.leaf;
-  const leafX: Range = [FACE + lf.set, FACE + lf.set + lf.t];
-  const leaf = { z: [u0 + f + lf.clear, u1 - f - lf.clear] as Range, y: [y0 + lf.undercut, head - f - lf.clear] as Range };
+  const leafX: Range =
+    swing === "in" ? [FACE + D.frame.depth - lf.set - lf.t, FACE + D.frame.depth - lf.set] : [FACE + lf.set, FACE + lf.set + lf.t];
+  const leaf = { z: [u0 + f + lf.clear, u1 - f - lf.clear] as Range, y: [y0 + lf.undercut, head - bar - lf.clear] as Range };
+  const top = transom ? transom.top : head;
   const lk = D.lock;
   // the lock across from the hinges; its lever turned back toward them
   const toHinge = hinge === "left" ? -1 : 1;
@@ -166,13 +182,34 @@ const HMDoor: React.FC<{ u: Range; y: Range; hinge: "left" | "right"; core?: num
   return (
     <group>
       {/* 2" x 4 1/2" frame: jambs to the sill, head */}
-      <BoxXYZ x={frameX} y={[y0, head]} z={[u0, u0 + f]} color={D.color} />
-      <BoxXYZ x={frameX} y={[y0, head]} z={[u1 - f, u1]} color={D.color} />
-      <BoxXYZ x={frameX} y={[head - f, head]} z={[u0 + f, u1 - f]} color={D.color} />
-      {/* solid leaf, set back in the frame */}
-      <BoxXYZ x={leafX} y={leaf.y} z={leaf.z} color={D.color} lineColor="#3a3a3a" />
-      {/* hinge knuckles at the hinge jamb */}
-      {D.hinge.at.map((h) => (
+      <BoxXYZ x={frameX} y={[y0, top]} z={[u0, u0 + f]} color={D.color} />
+      <BoxXYZ x={frameX} y={[y0, top]} z={[u1 - f, u1]} color={D.color} />
+      <BoxXYZ x={frameX} y={[head - bar, head]} z={[u0 + f, u1 - f]} color={D.color} />
+      {transom && (
+        <>
+          <BoxXYZ x={frameX} y={[top - f, top]} z={[u0 + f, u1 - f]} color={D.color} />
+          <Glass x={[frameX[0] + D.frame.depth / 2 - 0.02, frameX[0] + D.frame.depth / 2 + 0.02]} y={[head, top - f]} z={[u0 + f, u1 - f]} />
+        </>
+      )}
+      {fg ? (
+        <>
+          {/* full glass leaf: stiles, rails, the lite between */}
+          <BoxXYZ x={leafX} y={leaf.y} z={[leaf.z[0], leaf.z[0] + fg.stile]} color={D.color} lineColor="#3a3a3a" />
+          <BoxXYZ x={leafX} y={leaf.y} z={[leaf.z[1] - fg.stile, leaf.z[1]]} color={D.color} lineColor="#3a3a3a" />
+          <BoxXYZ x={leafX} y={[leaf.y[1] - fg.top, leaf.y[1]]} z={[leaf.z[0] + fg.stile, leaf.z[1] - fg.stile]} color={D.color} lineColor="#3a3a3a" />
+          <BoxXYZ x={leafX} y={[leaf.y[0], leaf.y[0] + fg.bottom]} z={[leaf.z[0] + fg.stile, leaf.z[1] - fg.stile]} color={D.color} lineColor="#3a3a3a" />
+          <Glass
+            x={[(leafX[0] + leafX[1]) / 2 - 0.02, (leafX[0] + leafX[1]) / 2 + 0.02]}
+            y={[leaf.y[0] + fg.bottom, leaf.y[1] - fg.top]}
+            z={[leaf.z[0] + fg.stile, leaf.z[1] - fg.stile]}
+          />
+        </>
+      ) : (
+        /* solid leaf, set back in the frame */
+        <BoxXYZ x={leafX} y={leaf.y} z={leaf.z} color={D.color} lineColor="#3a3a3a" />
+      )}
+      {/* hinge knuckles at the hinge jamb (inside on an in-swinging door) */}
+      {swing === "out" && D.hinge.at.map((h) => (
         <mesh key={h} position={[leafX[0] - D.hinge.w / 2, y0 + h, hingeZ]}>
           <cylinderGeometry args={[D.hinge.w / 2, D.hinge.w / 2, D.hinge.h, 12]} />
           <meshLambertMaterial color={D.color} />
@@ -195,10 +232,18 @@ const HMDoor: React.FC<{ u: Range; y: Range; hinge: "left" | "right"; core?: num
 
 // glass, unlit like the windows' (Windows.tsx), at their average tone
 const GLASS_COLOR = new THREE.Color(WINDOW_COLORS.glass).multiplyScalar(0.92);
+// the built levels' lites are clear, their insides built (MainInterior.tsx,
+// WingInterior.tsx; Collin 2026-12-03). y is in the group's frame, Level 1 at 0
+// in every caller.
+const CLEAR_BELOW = MAIN_CLEAR_BELOW;
 const Glass: React.FC<{ x: Range; y: Range; z: Range }> = ({ x, y, z }) => (
   <mesh position={[(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2]}>
     <boxGeometry args={[x[1] - x[0], y[1] - y[0], z[1] - z[0]]} />
-    <meshBasicMaterial color={GLASS_COLOR} />
+    {y[0] < CLEAR_BELOW ? (
+      <meshBasicMaterial color={GLASS_COLOR} transparent opacity={0.22} depthWrite={false} />
+    ) : (
+      <meshBasicMaterial color={GLASS_COLOR} />
+    )}
   </mesh>
 );
 
@@ -509,6 +554,39 @@ const WestHMDoors: React.FC = () => {
   );
 };
 
+// EAST_HM_DOOR in grid B's 3D brick (GZ.B, outside +z), its frame flush with
+// the brick face: HMDoor turned so its outside (-x) faces +z, u along +x
+const EastHMDoor: React.FC = () => (
+  <group rotation={[0, Math.PI / 2, 0]}>
+    <HMDoor u={EAST_HM_DOOR.u} y={EAST_HM_DOOR.y} hinge={EAST_HM_DOOR.hinge} core={-GZ.B} />
+  </group>
+);
+
+// NORTH_PRECAST_DOORS on the New Precast Structure's north face (skin 0.1
+// proud of grid 9, outside +x): HMDoor turned half round, so its outside (-x)
+// faces +x and its u is -z
+const NorthPrecastDoors: React.FC = () => {
+  const N = NORTH_PRECAST_DOORS;
+  const y0 = WING_ROOF.y;
+  const head = y0 + N.leaf.h + HM_DOOR.leaf.clear + N.transomBar;
+  return (
+    <group rotation={[0, Math.PI, 0]}>
+      {N.doors.map((d) => (
+        <HMDoor
+          key={d.tag}
+          u={[-d.z[0], -d.z[1]]}
+          y={[y0, head]}
+          hinge={d.hinge}
+          core={-(GX.g9 + NEW_PRECAST.skin) + DRAWING_PROUD}
+          fg={N.fg}
+          transom={{ top: N.transomTop, bar: N.transomBar }}
+          swing="in"
+        />
+      ))}
+    </group>
+  );
+};
+
 export const SouthInfill: React.FC = () => (
   <group>
     {/* Level 4: overhead door to the column, down beside door 400 to a
@@ -546,5 +624,7 @@ export const SouthInfill: React.FC = () => (
     <WestL1SF />
     <WestL3 />
     <WestHMDoors />
+    <EastHMDoor />
+    <NorthPrecastDoors />
   </group>
 );

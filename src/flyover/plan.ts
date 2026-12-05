@@ -41,6 +41,7 @@ export const H = {
   l3: 24, // 124'
   l4: 38, // 138'
   l5: 52, // 152' (A403 sills at grid 3-4)
+  l55: 61, // 161' Level 5.5, the mezzanine (A106 section; Collin 2026-12-03)
   e6: 70.0, // Level E6 (170'-0"): the Level 6 South Deck (A402, 3/G160)
   auger: 77, // 177'-0"
   wingParapet: 27.5,
@@ -359,6 +360,715 @@ export const WING_POLY: XZ[] = [
   [GX.g9, GZ.B],
 ];
 
+// ---- Main building interior, Level 1 (grids 2-9) ---------------------------
+// Collin 2026-12-03: build the main building's inside from the 040 floor
+// plans, Level 1 first (1/A100), full fit-out, its windows clear when done.
+// Measured on 1/A100 at 1/8" = 1'-0" (9 pt per ft on the 040 PDF, page 19):
+// x = 118.44 + (pt.x - 1400.2) / 9, z = -62 + (pt.y - 251.7) / 9 (the grid
+// bubbles' text sits ~0.3 ft / 0.7 ft off their lines; these offsets put the
+// plan's grid lines and walls on the model's). Gray-filled walls on the plan
+// are existing masonry, outlined ones new partitions.
+type R2 = [number, number];
+export type MainWall = { x: R2; z: R2; kind: "masonry" | "stud" | "concrete" };
+// a door in a wall: `plane` is the wall's centerline (x for a wall running
+// along z, z for one along x), `span` the opening along the wall, `t` the wall
+// thickness; the leaf is shown closed, a header fills over it to the ceiling
+export type MainDoor = { tag: string; along: "x" | "z"; plane: number; span: R2; t: number; header?: boolean; kind?: MainWall["kind"] };
+// a plumbing fixture against a wall: `at` on the wall's face, `back` toward the wall
+export type MainFixture = { at: XZ; back: XZ };
+// a straight flight; `rail` puts a guard on side[0] or side[1] (between switchbacks)
+export type MainFlight = { along: "x" | "z"; from: number; to: number; side: R2; y: R2; rail?: 0 | 1 };
+export const MAIN_L1 = {
+  // the outside walls' inside face, in from the wall line: the old core stays
+  // as this lining (as WING_INTERIOR.lining), the rest of Level 1 is hollow
+  lining: 1.2,
+  floor: 8 / 12, // the Level 1 slab
+  slab: 10 / 12, // the Level 2 slab
+  colors: {
+    masonry: "#d6cfc2", // existing walls, painted
+    stud: "#ebe7df", // new partitions
+    concrete: "#c4c1ba", // the new precast walls (elevators, Stair 4)
+    column: "#cbc5b8",
+    door: "#8c6c4a",
+    frame: "#45423e",
+    steel: "#b8bbbf", // elevator doors
+    porcelain: "#f4f3ef",
+    partition: "#9aa0a6", // urinal screens
+    pit: "#7d7a74",
+  },
+  head: 7, // door height
+  casedHead: 8, // the cased openings' head
+  // the old concrete columns, chamfered squares (1/A100)
+  columns: [
+    { x: [36.0, 38.6], z: [-53.0, -50.75] }, // grid 3 / J
+    { x: [55.9, 58.5], z: [-53.25, -50.5] }, // grid 4 / J
+    { x: [36.1, 38.2], z: [-44.1, -41.9] }, // grid 3 / G
+    { x: [55.9, 58.4], z: [-44.3, -41.8] }, // grid 4 / G
+    { x: [64.9, 66.9], z: [-44.0, -42.0] }, // between 4 and 5 / G
+    { x: [35.9, 38.3], z: [-26.1, -23.8] }, // grid 3 / D
+    { x: [55.9, 58.3], z: [-26.25, -23.75] }, // grid 4 / D
+    { x: [64.8, 66.8], z: [-26.0, -24.0] }, // between 4 and 5 / D
+    { x: [74.6, 77.3], z: [-52.9, -51.1] }, // grid 5 / J
+    { x: [74.3, 77.45], z: [-44.0, -42.25] }, // grid 5 / G
+    { x: [74.3, 76.0], z: [-35.0, -33.25] }, // grid 5, pilaster
+    { x: [74.3, 76.0], z: [-26.06, -24.2] }, // grid 5 / D, pilaster
+    { x: [96.5, 98.6], z: [-46.0, -44.25] }, // grid 7 / H
+    { x: [96.5, 98.6], z: [-27.0, -25.0] }, // grid 7 / D
+  ] as { x: R2; z: R2 }[],
+  walls: [
+    // grid 5: existing masonry, cased openings 106A, 106B and 104 through it
+    { x: [76.0, 77.16], z: [-46.1, -42.25], kind: "masonry" },
+    { x: [76.0, 77.16], z: [-38.5, -19.94], kind: "masonry" },
+    { x: [76.0, 77.16], z: [-17.75, -7.28], kind: "masonry" },
+    // the room off the bathroom with the stair up (door ST1-3): existing masonry
+    { x: [97.47, 103.6], z: [-14.4, -13.6], kind: "masonry" }, // interiorWindow between
+    { x: [106.4, 117.3], z: [-14.4, -13.6], kind: "masonry" },
+    { x: [97.47, 98.25], z: [-14.4, -13.4], kind: "masonry" },
+    { x: [97.47, 98.25], z: [-10.25, -7.28], kind: "masonry" },
+    // Stair 4's enclosure (new precast): its west wall, on past the stair as
+    // the precast tower's wall with a cased opening into Lobby 103, then a pier
+    { x: [94.5, 95.44], z: [-61.0, -51.3], kind: "concrete" },
+    { x: [94.5, 95.44], z: [-46.9, -45.66], kind: "concrete" },
+    { x: [95.44, 117.3], z: [-52.2, -51.3], kind: "concrete" },
+    // Bathroom 104, east group: 104E, 104F, 104G, 104H, 104I and the urinals
+    { x: [94.44, 112.3], z: [-44.25, -43.0], kind: "stud" }, // plumbing wall
+    { x: [94.44, 95.06], z: [-43.0, -35.1], kind: "stud" },
+    { x: [103.3, 103.8], z: [-43.0, -35.1], kind: "stud" },
+    { x: [112.16, 112.78], z: [-44.25, -34.3], kind: "stud" },
+    { x: [98.4, 103.3], z: [-35.6, -35.1], kind: "stud" },
+    { x: [107.25, 112.16], z: [-35.6, -35.1], kind: "stud" },
+    { x: [112.78, 117.3], z: [-42.75, -42.3], kind: "stud" }, // behind the drinking fountains
+    { x: [111.9, 112.5], z: [-31.4, -29.75], kind: "stud" },
+    { x: [102.2, 107.8], z: [-30.2, -29.75], kind: "stud" },
+    { x: [111.1, 117.3], z: [-30.2, -29.75], kind: "stud" },
+    { x: [98.5, 99.1], z: [-30.2, -21.5], kind: "stud" },
+    { x: [107.3, 107.9], z: [-29.75, -21.97], kind: "stud" },
+    { x: [98.5, 117.3], z: [-21.97, -21.5], kind: "stud" }, // the urinal wall
+    { x: [102.56, 103.1], z: [-21.5, -17.75], kind: "stud" },
+    { x: [98.56, 99.1], z: [-17.9, -14.4], kind: "stud" },
+    // Bathroom 104, west group: 104A, 104B, 104C, 104D
+    { x: [77.16, 89.97], z: [-38.56, -37.2], kind: "stud" }, // plumbing wall
+    { x: [89.5, 90.06], z: [-37.2, -35.0], kind: "stud" },
+    { x: [82.25, 82.9], z: [-37.2, -31.4], kind: "stud" },
+    { x: [82.25, 90.06], z: [-32.0, -31.4], kind: "stud" },
+    { x: [88.5, 89.0], z: [-31.4, -30.6], kind: "stud" },
+    { x: [77.16, 89.0], z: [-27.47, -26.94], kind: "stud" },
+    { x: [88.4, 89.03], z: [-23.7, -20.4], kind: "stud" },
+    { x: [77.16, 85.06], z: [-22.1, -21.5], kind: "stud" },
+    { x: [84.5, 85.06], z: [-21.5, -20.4], kind: "stud" },
+    { x: [85.06, 88.4], z: [-21.03, -20.4], kind: "stud" },
+    { x: [80.75, 85.4], z: [-16.03, -15.3], kind: "stud" },
+    { x: [77.16, 77.8], z: [-16.03, -15.3], kind: "stud" },
+    { x: [84.66, 85.4], z: [-15.3, -7.28], kind: "stud" },
+    // the Stair 1 vestibule in the cafe (door ST1-1A)
+    { x: [69.95, 71.0], z: [-13.7, -7.28], kind: "stud" },
+    { x: [69.95, 71.3], z: [-14.2, -13.7], kind: "stud" },
+    { x: [74.6, 76.0], z: [-14.2, -13.6], kind: "stud" },
+  ] as MainWall[],
+  doors: [
+    { tag: "104A", along: "x", plane: -15.67, span: [77.8, 80.75], t: 0.73 },
+    { tag: "104B", along: "z", plane: 88.72, span: [-26.94, -23.7], t: 0.63 },
+    { tag: "104C", along: "z", plane: 88.75, span: [-30.6, -27.47], t: 0.5 },
+    { tag: "104D", along: "z", plane: 89.78, span: [-35.0, -32.0], t: 0.56 },
+    { tag: "104E", along: "x", plane: -35.35, span: [95.06, 98.4], t: 0.5 },
+    { tag: "104F", along: "x", plane: -35.35, span: [103.8, 107.25], t: 0.5 },
+    { tag: "104G", along: "z", plane: 112.2, span: [-34.3, -31.4], t: 0.6 },
+    { tag: "104H", along: "x", plane: -29.97, span: [107.9, 111.1], t: 0.45 },
+    { tag: "104I", along: "x", plane: -29.97, span: [99.1, 102.2], t: 0.45 },
+    { tag: "ST1-3", along: "z", plane: 97.86, span: [-13.4, -10.25], t: 0.78, kind: "masonry" },
+    { tag: "ST1-1A", along: "x", plane: -13.95, span: [71.3, 74.6], t: 0.5 },
+    // to the wing, on the lining's face
+    { tag: "105A", along: "z", plane: GX.g9 - 1.2 - 0.08, span: [-17.9, -14.6], t: 0.15, header: false },
+  ] as MainDoor[],
+  // cased openings in the grid 5 wall (no door)
+  cased: [
+    { tag: "106A", along: "z", plane: 76.58, span: [-51.1, -46.1], t: 1.16, kind: "masonry" },
+    { tag: "106B", along: "z", plane: 76.58, span: [-42.25, -38.5], t: 1.16, kind: "masonry" },
+    { tag: "104", along: "z", plane: 76.58, span: [-19.94, -17.75], t: 1.16, kind: "masonry" },
+    { tag: "103", along: "z", plane: 94.97, span: [-51.3, -46.9], t: 0.94, kind: "concrete" },
+  ] as MainDoor[],
+  // the interior window in the masonry wall beside the stair room
+  interiorWindow: { x: [103.6, 106.4] as R2, z: [-14.4, -13.6] as R2, y: [3, 7] as R2 },
+  // Elevators #1 and #2 (new precast): one solid block, the shafts' doors on it
+  elevators: {
+    x: [77.16, 94.5] as R2,
+    z: [-61.0, -51.9] as R2,
+    doors: [
+      { tag: "ELEV #2", along: "z", plane: 77.16, span: [-58.5, -54.5], out: -1 },
+      { tag: "ELEV #1", along: "x", plane: -51.9, span: [88.56, 92.47], out: 1 },
+    ] as { tag: string; along: "x" | "z"; plane: number; span: R2; out: 1 | -1 }[],
+  },
+  // stairs: switchbacks to Level 2 (Stair 4, and the stair behind ST1-3), and
+  // the cafe's stair down to the Lower Level
+  riser: 0.6, // 7.2"
+  stairs: [
+    { along: "x", from: 109.3, to: 99.2, side: [-56.0, -52.2], y: [0, 6], rail: 0 }, // Stair 4, up west
+    { along: "x", from: 99.2, to: 109.3, side: [-60.9, -56.9], y: [6, 12], rail: 1 }, // Stair 4, up east
+    { along: "x", from: 107.2, to: 115.45, side: [-10.56, -7.28], y: [0, 6], rail: 0 }, // ST1-3 stair, up east
+    { along: "x", from: 115.45, to: 107.2, side: [-13.6, -10.56], y: [6, 12], rail: 1 }, // and back west
+    { along: "x", from: 38.1, to: 52.0, side: [-57.25, -53.6], y: [0, -9.3] }, // cafe, down east
+  ] as MainFlight[],
+  landings: [
+    { x: [95.44, 99.2] as R2, z: [-60.9, -52.2] as R2, y: 6 },
+    { x: [115.45, 117.24] as R2, z: [-13.6, -7.28] as R2, y: 6 },
+  ],
+  // floor openings for the stairs (the cafe's in the Level 1 slab, the
+  // switchbacks' in the Level 2 slab)
+  cafeStairHole: { x: [38.1, 52.0] as R2, z: [-57.25, -53.6] as R2, pit: -9.3, guard: 3.5, guardT: 0.33 },
+  l2Holes: [
+    { x: [95.44, 109.3] as R2, z: [-61.0, -52.2] as R2 },
+    // the ST1-3 stair: Level 2 keeps a ledge over the landing at door 202B (1/A102)
+    { x: [107.2, 115.45] as R2, z: [-13.6, -7.28] as R2 },
+    { x: [115.45, 117.24] as R2, z: [-13.6, -11.4] as R2 },
+    { x: [20.7, 27.6] as R2, z: [-41.5, -37.2] as R2 }, // the shaft, on up through Level 2
+  ],
+  // the double-walled shaft in the cafe (on Levels 1 and 2, not below)
+  shaft: { x: [20.7, 27.6] as R2, z: [-41.5, -37.2] as R2, t: 0.33 },
+  toilets: [
+    { at: [101.8, -43.0], back: [0, -1] }, // 104E
+    { at: [110.75, -43.0], back: [0, -1] }, // 104F
+    { at: [105.75, -21.97], back: [0, 1] }, // 104I
+    { at: [115.25, -21.97], back: [0, 1] }, // 104H
+    { at: [84.3, -37.2], back: [0, -1] }, // 104D
+    { at: [82.25, -35.75], back: [1, 0] }, // 104C
+    { at: [79.5, -22.1], back: [0, 1] }, // 104B
+    { at: [84.66, -8.8], back: [1, 0] }, // 104A
+  ] as MainFixture[],
+  lavs: [
+    { at: [96.5, -43.0], back: [0, -1] },
+    { at: [105.3, -43.0], back: [0, -1] },
+    { at: [100.6, -21.97], back: [0, 1] },
+    { at: [109.5, -21.97], back: [0, 1] },
+    { at: [87.9, -37.2], back: [0, -1] },
+    { at: [82.25, -32.9], back: [1, 0] },
+    { at: [82.6, -22.1], back: [0, 1] },
+    { at: [86.8, -21.03], back: [0, 1] },
+    { at: [84.66, -13.8], back: [1, 0] },
+    { at: [98.5, -23.3], back: [1, 0] },
+    { at: [98.56, -16.1], back: [1, 0] },
+  ] as MainFixture[],
+  urinals: [104.66, 107.3, 110.1, 112.9, 115.9].map((x) => ({ at: [x, -21.5] as XZ, back: [0, -1] as XZ })),
+  screens: [106.0, 108.7, 111.5, 114.4].map((x) => ({ x, z: [-21.5, -19.9] as R2 })),
+  fountains: [
+    { at: [114.3, -42.75] as XZ, back: [0, 1] as XZ, top: 2.75 }, // low
+    { at: [115.7, -42.75] as XZ, back: [0, 1] as XZ, top: 3.4 }, // high
+  ],
+};
+
+// Level 2 (1/A102; Collin 2026-12-03): Gallery 205 west of grid 5 (open, the
+// old columns and the shaft), Stair 1's inside portion behind door ST1-2 (its
+// switchback up to Level 3 where the old stair was filled in), and east of
+// grid 5 Elevators 250, Elev Equip 251, Jan 252 and Bathroom 208: an open
+// washroom (urinals, a three-sink vanity) ringed by toilet rooms 208A-208L.
+// Same page layout as A100, so the same plan-to-model mapping. Local y: 0 is
+// the Level 2 floor (MainInterior.tsx lifts it by H.l2).
+// how high the main building's inside is built (MainInterior.tsx): Massing.tsx
+// hollows the old core up to here, and the windows below it go clear
+export const MAIN_BUILT_TO = MAIN.top - MAIN_ROOF_SLAB; // all of it, up under the Auger roof slab
+// the precast tower's roof terrace (154'): the levels above it stop short of
+// it, behind a lining of the old core (Massing.tsx)
+export const TOWER_TERRACE = { x0: 94.4, z1: -46.1, lining: 1.2 };
+const inTerrace = (c: { x: R2; z: R2 }) => (c.x[0] + c.x[1]) / 2 > TOWER_TERRACE.x0 && (c.z[0] + c.z[1]) / 2 < TOWER_TERRACE.z1;
+const COLUMNS_UP_TOP = () => MAIN_L1.columns.filter((c) => !inTerrace(c));
+export const MAIN_CLEAR_BELOW = MAIN_BUILT_TO - 1; // a sill under it: that level's glass is clear
+export const MAIN_L2 = {
+  columns: MAIN_L1.columns, // the same old columns, on up
+  walls: [
+    // grid 5: existing masonry, open to Elevators 250 and (4'-2") to Bathroom 208
+    { x: [76.0, 77.16], z: [-46.1, -21.4], kind: "masonry" },
+    { x: [76.0, 77.16], z: [-17.25, -7.28], kind: "masonry" },
+    // Stair 1's inside portion: new block walls round the stair (3/A102)
+    { x: [56.6, 57.2], z: [-17.2, -7.28], kind: "concrete" },
+    { x: [57.2, 71.8], z: [-17.2, -16.7], kind: "concrete" },
+    // Stair 4 (new precast), as Level 1, with a pier by the corridor
+    { x: [94.5, 95.44], z: [-61.0, -51.3], kind: "concrete" },
+    { x: [95.44, 114.2], z: [-52.2, -51.3], kind: "concrete" },
+    { x: [94.5, 95.44], z: [-47.1, -45.9], kind: "concrete" },
+    // Elevators 250's south side: Elev Equip's door wall, then old masonry
+    { x: [77.16, 80.3], z: [-45.6, -45.0], kind: "stud" },
+    { x: [83.6, 98.4], z: [-45.9, -45.0], kind: "masonry" },
+    // Elev Equip 251
+    { x: [84.4, 85.0], z: [-45.0, -32.1], kind: "stud" },
+    { x: [77.16, 84.4], z: [-37.7, -37.1], kind: "stud" },
+    // Jan 252 (Bathroom 208 opens to the corridor east of it, x 104.1-108.8)
+    { x: [98.4, 104.1], z: [-45.6, -45.0], kind: "stud" },
+    { x: [97.3, 97.8], z: [-45.0, -38.5], kind: "stud" },
+    { x: [97.8, 104.1], z: [-39.2, -38.5], kind: "stud" },
+    { x: [103.5, 104.1], z: [-45.0, -42.3], kind: "stud" },
+    // Bathroom 208: the urinal wall, toilet rooms 208D and 208E, the vanity
+    { x: [85.0, 97.3], z: [-45.0, -43.9], kind: "stud" },
+    { x: [85.0, 85.7], z: [-37.85, -37.5], kind: "stud" },
+    { x: [88.4, 89.2], z: [-37.85, -37.5], kind: "stud" },
+    { x: [88.6, 89.0], z: [-37.5, -30.8], kind: "stud" },
+    { x: [92.1, 93.4], z: [-37.85, -37.5], kind: "stud" },
+    { x: [92.8, 93.4], z: [-37.5, -32.5], kind: "stud" },
+    { x: [85.0, 102.5], z: [-32.5, -32.1], kind: "stud" },
+    { x: [101.9, 102.5], z: [-35.4, -32.5], kind: "stud" },
+    // 208C and 208B along grid 5
+    { x: [77.16, 89.0], z: [-27.5, -27.0], kind: "stud" },
+    { x: [77.16, 84.6], z: [-22.2, -21.6], kind: "stud" },
+    { x: [84.6, 85.2], z: [-22.2, -20.4], kind: "stud" },
+    { x: [85.2, 89.0], z: [-20.8, -20.4], kind: "stud" },
+    { x: [88.4, 89.0], z: [-23.7, -20.8], kind: "stud" },
+    // 208A, 208L, 208K along the south wall
+    { x: [77.16, 77.8], z: [-16.0, -15.4], kind: "stud" },
+    { x: [80.7, 88.4], z: [-16.0, -15.4], kind: "stud" },
+    { x: [84.6, 85.2], z: [-15.4, -7.28], kind: "stud" },
+    { x: [91.5, 92.1], z: [-16.0, -7.28], kind: "stud" },
+    { x: [92.1, 95.0], z: [-14.5, -13.9], kind: "stud" },
+    { x: [98.0, 98.6], z: [-14.5, -7.28], kind: "stud" },
+    // the ST1-3 stair's room: old masonry, a new stud infill by door 208
+    { x: [98.6, 99.2], z: [-14.3, -13.7], kind: "masonry" },
+    { x: [102.3, 105.3], z: [-14.3, -13.7], kind: "stud" },
+    { x: [105.3, 117.3], z: [-14.3, -13.7], kind: "masonry" },
+    // 208F, 208G, 208H, 208J along the east wall
+    { x: [108.8, 109.3], z: [-45.0, -41.0], kind: "stud" },
+    { x: [109.3, 117.3], z: [-45.0, -44.3], kind: "stud" },
+    { x: [108.8, 117.3], z: [-37.6, -37.2], kind: "stud" },
+    { x: [108.8, 109.3], z: [-33.8, -30.7], kind: "stud" },
+    { x: [106.85, 117.3], z: [-30.7, -29.8], kind: "stud" },
+    { x: [106.85, 107.3], z: [-29.8, -27.3], kind: "stud" },
+    { x: [111.5, 111.7], z: [-29.8, -28.2], kind: "stud" },
+    { x: [107.3, 117.3], z: [-24.2, -23.9], kind: "stud" },
+    { x: [106.85, 107.3], z: [-24.2, -20.0], kind: "stud" },
+    { x: [106.85, 107.3], z: [-16.9, -14.3], kind: "stud" },
+  ] as MainWall[],
+  doors: [
+    { tag: "251", along: "x", plane: -45.3, span: [80.3, 83.6], t: 0.6 },
+    { tag: "252", along: "z", plane: 103.8, span: [-42.3, -39.2], t: 0.6 },
+    { tag: "208D", along: "x", plane: -37.67, span: [85.7, 88.4], t: 0.35 },
+    { tag: "208E", along: "x", plane: -37.67, span: [89.2, 92.1], t: 0.35 },
+    { tag: "208C", along: "z", plane: 88.7, span: [-30.8, -27.5], t: 0.6 },
+    { tag: "208B", along: "z", plane: 88.7, span: [-27.0, -23.7], t: 0.6 },
+    { tag: "208A", along: "x", plane: -15.7, span: [77.8, 80.7], t: 0.6 },
+    { tag: "208L", along: "x", plane: -15.7, span: [88.4, 91.5], t: 0.6 },
+    { tag: "208K", along: "x", plane: -14.2, span: [95.0, 98.0], t: 0.6 },
+    { tag: "208", along: "x", plane: -14.0, span: [99.2, 102.3], t: 0.6, kind: "masonry" },
+    { tag: "208F", along: "z", plane: 109.05, span: [-41.0, -37.6], t: 0.5 },
+    { tag: "208G", along: "z", plane: 109.05, span: [-37.2, -33.8], t: 0.5 },
+    { tag: "208H", along: "z", plane: 107.08, span: [-27.3, -24.2], t: 0.45 },
+    { tag: "208J", along: "z", plane: 107.08, span: [-20.0, -16.9], t: 0.45 },
+    { tag: "ST4-2", along: "x", plane: -51.75, span: [114.2, 117.24], t: 0.9, kind: "concrete" },
+    { tag: "ST1-2", along: "x", plane: -16.95, span: [71.8, 75.3], t: 0.5, kind: "concrete" },
+    // to the wing, on the lining's face, off the ledge over the stair landing
+    { tag: "202B", along: "z", plane: GX.g9 - 1.2 - 0.08, span: [-11.2, -8.4], t: 0.15, header: false },
+  ] as MainDoor[],
+  cased: [
+    { tag: "250", along: "z", plane: 76.58, span: [-51.1, -46.1], t: 1.16, kind: "masonry" },
+    { tag: "208", along: "z", plane: 76.58, span: [-21.4, -17.25], t: 1.16, kind: "masonry" },
+  ] as MainDoor[],
+  elevators: {
+    x: [77.16, 94.5] as R2,
+    z: [-61.0, -51.9] as R2,
+    // only Elevator #1 opens here (#2's south and west sides are solid)
+    doors: [{ tag: "ELEV #1", along: "x", plane: -51.9, span: [88.56, 92.47], out: 1 }] as typeof MAIN_L1.elevators.doors,
+  },
+  // on up to Level 3: Stair 4 and the ST1-3 stair as on Level 1, and Stair 1
+  // from door ST1-2 west, then back east (its Level 3 plan shows it arriving)
+  stairs: [
+    ...MAIN_L1.stairs.slice(0, 4),
+    { along: "x", from: 71.0, to: 60.5, side: [-15.5, -11.9], y: [0, 6], rail: 1 }, // Stair 1, up west
+    { along: "x", from: 60.5, to: 71.0, side: [-11.9, -8.3], y: [6, 12] }, // and back east
+  ] as MainFlight[],
+  landings: [...MAIN_L1.landings, { x: [57.2, 60.5] as R2, z: [-15.5, -8.3] as R2, y: 6 }],
+  // the Level 3 slab's openings over them
+  l3Holes: [
+    { x: [95.44, 109.3] as R2, z: [-61.0, -52.2] as R2 },
+    // the ST1-3 stair (its top, 1/A102 Level 3): a ledge by door 305C
+    { x: [107.2, 114.2] as R2, z: [-13.6, -10.56] as R2 },
+    { x: [107.2, 117.24] as R2, z: [-10.56, -7.28] as R2 },
+    // Stair 1: Level 3 keeps its floor where the next flight starts (x 65.75)
+    { x: [57.2, 65.75] as R2, z: [-15.5, -11.9] as R2 },
+    { x: [57.2, 71.0] as R2, z: [-11.9, -8.3] as R2 },
+  ],
+  toilets: [
+    { at: [78.8, -37.1], back: [0, -1] }, // 208C
+    { at: [86.3, -32.5], back: [0, 1] }, // 208D
+    { at: [91.4, -32.5], back: [0, 1] }, // 208E
+    { at: [79.6, -22.2], back: [0, 1] }, // 208B
+    { at: [84.6, -8.7], back: [1, 0] }, // 208A
+    { at: [85.2, -8.7], back: [-1, 0] }, // 208L
+    { at: [92.1, -8.7], back: [-1, 0] }, // 208K
+    { at: [116.0, -44.3], back: [0, -1] }, // 208F
+    { at: [116.0, -30.7], back: [0, 1] }, // 208G
+    { at: [115.8, -29.8], back: [0, -1] }, // 208H
+    { at: [115.8, -23.9], back: [0, -1] }, // 208J
+  ] as MainFixture[],
+  lavs: [
+    { at: [82.8, -37.1], back: [0, -1] }, // 208C
+    { at: [78.6, -27.5], back: [0, 1] },
+    { at: [95.0, -32.5], back: [0, 1] }, // the vanity
+    { at: [97.6, -32.5], back: [0, 1] },
+    { at: [100.3, -32.5], back: [0, 1] },
+    { at: [82.7, -22.2], back: [0, 1] }, // 208B
+    { at: [86.7, -20.8], back: [0, 1] },
+    { at: [84.6, -13.9], back: [1, 0] }, // 208A
+    { at: [85.2, -13.9], back: [-1, 0] }, // 208L
+    { at: [92.1, -12.3], back: [-1, 0] }, // 208K
+    { at: [110.8, -44.3], back: [0, -1] }, // 208F
+    { at: [110.8, -30.7], back: [0, 1] }, // 208G
+    { at: [108.9, -29.8], back: [0, -1] }, // 208H
+    { at: [113.2, -29.8], back: [0, -1] },
+    { at: [108.9, -23.9], back: [0, -1] }, // 208J
+  ] as MainFixture[],
+  urinals: [86.3, 89.4, 92.5, 95.3].map((x) => ({ at: [x, -43.9] as XZ, back: [0, -1] as XZ })),
+  screens: [87.85, 90.9, 94.0].map((x) => ({ x, z: [-43.9, -42.1] as R2 })),
+  fountains: [] as (MainFixture & { top: number })[],
+};
+
+// Level 3 (2/A102; Collin 2026-12-03): Gallery 315 west of grid 5 with Back of
+// House 310 and the Speakeasy Vest off it (doors ST1-3A and ST1-3B to Stair 1,
+// 305B through grid 5 into the Speakeasy), Stair 1 on up; east of grid 5
+// Elevators 350 and a 1:12 ramp up to the doors out onto the wing roof, and
+// the Speakeasy 305: one big room, the ST1-3 stair arriving in its corner.
+// Same page as Level 2, its plan 1008 pt lower. Local y: 0 is the Level 3 floor.
+export const MAIN_L3 = {
+  columns: MAIN_L1.columns,
+  walls: [
+    // grid 5: open to Elevators 350, door 305B to the Speakeasy
+    { x: [76.0, 77.16], z: [-46.1, -24.0], kind: "masonry" },
+    { x: [76.0, 77.16], z: [-20.0, -7.28], kind: "masonry" },
+    // Stair 1's walls (block), the north one angled at door ST1-3A
+    { x: [55.9, 56.6], z: [-17.8, -7.28], kind: "concrete" },
+    { x: [56.6, 65.4], z: [-18.1, -17.4], kind: "concrete" },
+    { x: [65.4, 66.8], z: [-18.5, -17.8], kind: "concrete" },
+    // Back of House 310 (door 315C from the gallery, then door 310)
+    { x: [64.9, 74.5], z: [-43.0, -42.4], kind: "stud" },
+    { x: [64.9, 65.6], z: [-42.4, -41.7], kind: "stud" },
+    { x: [64.9, 65.6], z: [-38.5, -24.75], kind: "stud" },
+    { x: [65.6, 66.6], z: [-37.5, -36.9], kind: "stud" },
+    { x: [69.5, 76.0], z: [-37.5, -36.9], kind: "stud" },
+    // the Speakeasy Vest: under Back of House, and its wall to Stair 1
+    { x: [64.9, 76.0], z: [-24.75, -24.1], kind: "stud" },
+    { x: [69.8, 73.6], z: [-19.75, -19.1], kind: "stud" },
+    // Elevators 350's south side, the corridor's, then the Speakeasy's own
+    // wall (finished inside face) behind them
+    { x: [77.16, 86.7], z: [-46.0, -45.0], kind: "masonry" },
+    { x: [86.7, 94.5], z: [-45.9, -45.1], kind: "stud" },
+    { x: [94.5, 95.44], z: [-47.1, -45.9], kind: "concrete" },
+    { x: [98.6, 117.24], z: [-45.6, -45.1], kind: "stud" },
+    { x: [77.9, 117.24], z: [-44.6, -43.9], kind: "stud" },
+    // Stair 4 (new precast)
+    { x: [94.5, 95.44], z: [-61.0, -51.3], kind: "concrete" },
+    { x: [95.44, 114.2], z: [-52.5, -51.3], kind: "concrete" },
+  ] as MainWall[],
+  doors: [
+    { tag: "315C", along: "z", plane: 65.25, span: [-41.7, -38.5], t: 0.7 },
+    { tag: "310", along: "x", plane: -37.2, span: [66.6, 69.5], t: 0.6 },
+    { tag: "ST1-3A", along: "x", plane: -19.1, span: [66.8, 69.8], t: 0.5, kind: "concrete" },
+    { tag: "ST1-3B", along: "x", plane: -19.4, span: [73.6, 76.0], t: 0.6 },
+    { tag: "305B", along: "z", plane: 76.58, span: [-24.0, -20.0], t: 1.16, kind: "masonry" },
+    { tag: "ST4-3A", along: "x", plane: -51.9, span: [114.2, 117.24], t: 1.2, kind: "concrete" },
+    // (door 305C out to the wing roof is the exterior Speakeasy roof door
+    // itself: no second leaf on the lining's face; Collin 2026-12-05)
+  ] as MainDoor[],
+  cased: [{ tag: "350", along: "z", plane: 76.58, span: [-51.1, -46.1], t: 1.16, kind: "masonry" }] as MainDoor[],
+  elevators: MAIN_L2.elevators,
+  // on up to Level 4 (14 ft): Stair 4 as below; Stair 1 from x 65.75 west up
+  // to a landing, then back east (2/A102 shows the first flight's start)
+  stairs: [
+    { along: "x", from: 111.1, to: 99.2, side: [-56.0, -52.2], y: [0, 7], rail: 0 },
+    { along: "x", from: 99.2, to: 111.1, side: [-60.9, -56.9], y: [7, 14], rail: 1 },
+    { along: "x", from: 65.75, to: 58.6, side: [-15.5, -11.9], y: [0, 6], rail: 1 },
+    { along: "x", from: 58.6, to: 71.5, side: [-11.9, -8.3], y: [6, 14] },
+  ] as MainFlight[],
+  landings: [
+    { x: [95.44, 99.2] as R2, z: [-60.9, -52.2] as R2, y: 7 },
+    { x: [56.6, 58.6] as R2, z: [-15.5, -8.3] as R2, y: 6 },
+  ],
+  // half-wall guards round the stair openings in the Level 3 floor
+  guards: [
+    { x: [107.2, 117.24] as R2, z: [-13.9, -13.6] as R2 }, // ST1-3 stair
+    { x: [106.9, 107.2] as R2, z: [-10.56, -7.28] as R2 },
+    { x: [113.9, 114.2] as R2, z: [-13.6, -10.56] as R2 },
+    { x: [114.2, 117.24] as R2, z: [-10.56, -10.26] as R2 },
+    { x: [65.75, 71.0] as R2, z: [-12.2, -11.9] as R2 }, // Stair 1
+  ],
+  // the corridor east of Stair 4: a 1:12 ramp up east to a landing at +1'-0"
+  // (doors ST4-3A, 350 and ST4-3B out to the wing roof)
+  ramps: [{ x: [99.0, 112.0] as R2, z: [-50.7, -45.6] as R2, rise: 1.0 }],
+  platforms: [{ x: [112.0, 117.24] as R2, z: [-51.3, -45.6] as R2, y: 1.0 }],
+  // Stair 4's two flights; Stair 1's top flight, the floor running on over
+  // the end of its first flight (the Level 4 plan's hatched landing)
+  l4Holes: [
+    { x: [95.44, 111.1] as R2, z: [-61.0, -52.2] as R2 },
+    { x: [57.6, 71.5] as R2, z: [-11.9, -8.3] as R2 },
+    { x: [57.6, 65.75] as R2, z: [-16.0, -11.9] as R2 },
+  ],
+  toilets: [] as MainFixture[],
+  lavs: [] as MainFixture[],
+  urinals: [] as MainFixture[],
+  screens: [] as { x: number; z: R2 }[],
+  fountains: [] as (MainFixture & { top: number })[],
+};
+
+// Level 4 (upper plan, A104 on page 21; Collin 2026-12-03): mostly "NO WORK",
+// the old floor left open round the columns. Built: Elevators 450 behind the
+// grid 5 masonry, its cased way east to the corridor and door ST4-4; Stair 4
+// and Stair 1 ending here (guards round their openings); Stair 1's hall out
+// east to door ST1-4B and door ST1-4 into the tower stair; and the new Stair
+// 5 on the north wall, starting here up to Level 5 (door ST5-4). Not built:
+// the dashed (3) Restrooms, the dashed boxes east, the gray stair drawn in
+// the southwest corner. Local y: 0 is the Level 4 floor.
+export const MAIN_L4 = {
+  columns: MAIN_L1.columns,
+  walls: [
+    // grid 5, beside Elevators 450 and on south to the opening at z -37.5
+    { x: [76.0, 77.16], z: [-51.3, -37.5], kind: "masonry" },
+    // the masonry wall south of Elevators 450 and the corridor
+    { x: [77.16, 117.24], z: [-45.6, -44.8], kind: "masonry" },
+    // the jambs of the 4'-2" opening from the elevators to the corridor
+    { x: [94.5, 95.44], z: [-51.3, -50.85], kind: "concrete" },
+    { x: [94.5, 95.44], z: [-46.65, -45.6], kind: "concrete" },
+    // Stair 4
+    { x: [94.5, 95.44], z: [-61.0, -51.3], kind: "concrete" },
+    { x: [95.44, 114.2], z: [-52.5, -51.3], kind: "concrete" },
+    // Stair 5 (new): west, south, and east round door ST5-4
+    { x: [47.0, 47.6], z: [-60.9, -50.7], kind: "concrete" },
+    { x: [47.0, 67.4], z: [-51.3, -50.7], kind: "concrete" },
+    { x: [66.8, 67.4], z: [-57.1, -51.3], kind: "concrete" },
+    { x: [66.8, 67.4], z: [-60.9, -60.6], kind: "concrete" },
+    // Stair 1's hall: west, north (to door ST1-4B), and east
+    { x: [57.0, 57.6], z: [-16.6, -7.28], kind: "concrete" },
+    { x: [57.6, 82.2], z: [-16.6, -16.0], kind: "concrete" },
+    { x: [86.3, 86.9], z: [-16.6, -7.28], kind: "concrete" },
+  ] as MainWall[],
+  doors: [
+    { tag: "ST5-4", along: "z", plane: 67.1, span: [-60.6, -57.1], t: 0.6, kind: "concrete" },
+    { tag: "ST4-4", along: "x", plane: -51.9, span: [114.2, 117.24], t: 1.2, kind: "concrete" },
+    { tag: "ST1-4B", along: "x", plane: -16.3, span: [82.2, 86.3], t: 0.6, kind: "concrete" },
+    // south into the tower's Stair 1, on the lining's face
+    { tag: "ST1-4", along: "x", plane: GZ.B - 1.2 - 0.08, span: [80.4, 84.0], t: 0.15, header: false },
+  ] as MainDoor[],
+  cased: [{ tag: "450", along: "z", plane: 94.97, span: [-50.85, -46.65], t: 0.94, kind: "concrete" }] as MainDoor[],
+  elevators: MAIN_L2.elevators,
+  // Stair 5, up to Level 5 (14 ft) in three flights (3/A106's isometric):
+  // west along the north wall from door ST5-4, back east, then west again
+  // over the first, landing at the west end by door ST5-5
+  stairs: [
+    { along: "x", from: 63.3, to: 53.3, side: [-60.7, -56.2], y: [0, 14 / 3], rail: 1 },
+    { along: "x", from: 53.3, to: 63.3, side: [-56.0, -51.3], y: [14 / 3, 28 / 3], rail: 0 },
+    { along: "x", from: 63.3, to: 53.3, side: [-60.7, -56.2], y: [28 / 3, 14], rail: 1 },
+  ] as MainFlight[],
+  landings: [
+    { x: [47.6, 53.3] as R2, z: [-60.7, -51.3] as R2, y: 14 / 3 },
+    { x: [63.3, 66.8] as R2, z: [-60.7, -51.3] as R2, y: 28 / 3 },
+  ],
+  guards: [
+    { x: [111.1, 111.4] as R2, z: [-56.6, -52.5] as R2 }, // Stair 4
+    { x: [65.75, 71.5] as R2, z: [-12.2, -11.9] as R2 }, // Stair 1
+    { x: [65.75, 66.05] as R2, z: [-16.0, -12.2] as R2 },
+  ],
+  // Stair 5: the Level 5 floor only at its west landing (door ST5-5)
+  l5Holes: [{ x: [53.3, 66.8] as R2, z: [-60.7, -51.3] as R2 }],
+  toilets: [] as MainFixture[],
+  lavs: [] as MainFixture[],
+  urinals: [] as MainFixture[],
+  screens: [] as { x: number; z: R2 }[],
+  fountains: [] as (MainFixture & { top: number })[],
+};
+
+// Level 5 (lower plan, page 21; Collin 2026-12-03): Bathrooms 520-525 along
+// the north wall west of Stair 5 (single-user rooms off a 3'-0" corridor,
+// door ST5-5 into the stair at its end), Elevators 550 (door 550 south), and
+// the rest "NO WORK": tenant spaces 501, 502 and 503 split by the old masonry
+// at x 63 and grid 5 (each with a 4'-0" opening), the north strip closed off
+// by a wall with a wide opening to 502. Not built here: Stairs 6, 6.1 and 3
+// (drawn light; built with Level 5.5, Collin 2026-12-03). Local y: 0 is the
+// Level 5 floor; the Level 5.5 slab (161') is its ceiling, open to below over
+// 501 and the middle of 503 (the Level 5.5 plan's "OPEN TO BELOW").
+const L5_N = MAIN_L1.lining - 62 + 0.0; // the north wall's lining face (z)
+// Stair 3's room, the same on Levels 5 and 5.5
+const STAIR3_WALLS: MainWall[] = [
+  { x: [97.3, 117.24], z: [-16.3, -15.7], kind: "stud" },
+  { x: [97.0, 97.6], z: [-16.3, -8.7], kind: "stud" },
+];
+// Stair 5's walls on Levels 5 and 5.5 (its door on the west)
+const STAIR5_UPPER_WALLS: MainWall[] = [
+  { x: [47.0, 47.6], z: [-60.9, -55.5], kind: "concrete" },
+  { x: [47.0, 47.6], z: [-51.8, -50.7], kind: "concrete" },
+  { x: [47.6, 67.4], z: [-51.3, -50.7], kind: "concrete" },
+  { x: [66.8, 67.4], z: [-60.9, -51.3], kind: "concrete" },
+];
+// Room 501 is double height (Level 5.5's "OPEN TO BELOW", Collin 2026-12-04):
+// out to the back faces of its north wall and the x 63 masonry, so the walls,
+// column and shaft round it run unbroken from the Level 5 floor to the E6 slab
+export const L5_DOUBLE_HEIGHT = { x: [17.27, 63.6] as R2, z: [-43.4, -7.28] as R2 };
+export const MAIN_L5 = {
+  columns: COLUMNS_UP_TOP(),
+  walls: [
+    // the north strip's wall, open to 502 between x 64 and 73
+    { x: [17.27, 64.0], z: [-43.4, -42.7], kind: "masonry" },
+    { x: [73.0, 76.0], z: [-43.4, -42.7], kind: "masonry" },
+    // the old masonry between 501 and 502, and grid 5 (503), each open 4'-0"
+    { x: [62.9, 63.6], z: [-42.7, -41.0], kind: "masonry" },
+    { x: [62.9, 63.6], z: [-37.0, -7.28], kind: "masonry" },
+    { x: [76.0, 77.16], z: [-51.3, -41.0], kind: "masonry" },
+    { x: [76.0, 77.16], z: [-37.0, -7.28], kind: "masonry" },
+    // Elevators 550: the masonry south of it (door 550); its east side is
+    // the old core's lining on the tower terrace
+    { x: [77.16, 88.9], z: [-45.4, -44.6], kind: "masonry" },
+    { x: [92.5, 117.24], z: [-45.4, -44.6], kind: "masonry" },
+    ...STAIR5_UPPER_WALLS,
+    // Bathrooms: the north rooms 523, 524, 525 ...
+    { x: [26.9, 27.3], z: [L5_N, -54.0], kind: "stud" },
+    { x: [36.7, 37.2], z: [L5_N, -54.0], kind: "stud" },
+    { x: [17.27, 18.5], z: [-54.0, -53.5], kind: "stud" },
+    { x: [21.5, 31.6], z: [-54.0, -53.5], kind: "stud" },
+    { x: [34.6, 39.6], z: [-54.0, -53.5], kind: "stud" },
+    { x: [42.6, 47.0], z: [-54.0, -53.5], kind: "stud" },
+    // ... and the south ones 522, 521, 520
+    { x: [17.27, 22.5], z: [-50.4, -49.9], kind: "stud" },
+    { x: [25.5, 28.6], z: [-50.4, -49.9], kind: "stud" },
+    { x: [31.6, 37.2], z: [-50.4, -49.9], kind: "stud" },
+    { x: [26.6, 27.0], z: [-49.9, -43.4], kind: "stud" },
+    { x: [36.7, 37.2], z: [-49.9, -43.4], kind: "stud" },
+    { x: [37.2, 40.0], z: [-49.6, -49.1], kind: "stud" },
+    { x: [43.3, 44.0], z: [-49.6, -43.4], kind: "stud" },
+    // Stair 3's room (the plan's rectangle, open at its south end)
+    ...STAIR3_WALLS,
+  ] as MainWall[],
+  doors: [
+    { tag: "550", along: "x", plane: -45.0, span: [88.9, 92.5], t: 0.8, kind: "masonry" },
+    { tag: "ST5-5", along: "z", plane: 47.3, span: [-55.5, -51.8], t: 0.6, kind: "concrete" },
+    { tag: "523", along: "x", plane: -53.75, span: [18.5, 21.5], t: 0.5 },
+    { tag: "524", along: "x", plane: -53.75, span: [31.6, 34.6], t: 0.5 },
+    { tag: "525", along: "x", plane: -53.75, span: [39.6, 42.6], t: 0.5 },
+    { tag: "522", along: "x", plane: -50.15, span: [22.5, 25.5], t: 0.5 },
+    { tag: "521", along: "x", plane: -50.15, span: [28.6, 31.6], t: 0.5 },
+    { tag: "520", along: "x", plane: -49.35, span: [40.0, 43.3], t: 0.5 },
+  ] as MainDoor[],
+  cased: [
+    { tag: "N", along: "x", plane: -43.05, span: [64.0, 73.0], t: 0.7, kind: "masonry" },
+    { tag: "501", along: "z", plane: 63.25, span: [-41.0, -37.0], t: 0.7, kind: "masonry" },
+    { tag: "503", along: "z", plane: 76.58, span: [-41.0, -37.0], t: 1.16, kind: "masonry" },
+  ] as MainDoor[],
+  elevators: MAIN_L2.elevators,
+  // up to Level 5.5 (9 ft): Stair 5 east then back west (landing by door
+  // ST5-5.5); Stair 3 east up to its landing; Stair 6 east up to a landing
+  // at the foot of the bay stair (DECK_STAIRS) on up to E6
+  stairs: [
+    { along: "x", from: 53.3, to: 63.3, side: [-56.0, -51.3], y: [0, 4.5], rail: 0 },
+    { along: "x", from: 63.3, to: 53.3, side: [-60.7, -56.2], y: [4.5, 9], rail: 1 },
+    { along: "x", from: 97.6, to: 108.5, side: [-11.5, -8.0], y: [0, 9] },
+    { along: "x", from: 44.0, to: 55.9, side: [-10.5, -7.4], y: [0, 9] },
+  ] as MainFlight[],
+  landings: [{ x: [63.3, 66.8] as R2, z: [-60.7, -51.3] as R2, y: 4.5 }],
+  // the Level 5.5 slab: open to below over 501 and the middle of 503
+  // (the Level 5.5 plan), and the stairs up
+  l55Holes: [
+    { x: [17.3, 62.9] as R2, z: [-42.7, -7.3] as R2 }, // open to below; MainInterior notches L5_DOUBLE_HEIGHT out of the outline instead (must stay first)
+    { x: [83.4, 109.6] as R2, z: [-38.3, -16.7] as R2 },
+    { x: [53.3, 66.8] as R2, z: [-60.7, -51.3] as R2 }, // Stair 5
+    { x: [97.6, 108.5] as R2, z: [-11.5, -8.0] as R2 }, // Stair 3
+  ],
+  toilets: [
+    ...[25.35, 28.75, 45.25].map((x) => ({ at: [x, L5_N] as XZ, back: [0, -1] as XZ })),
+    ...[18.6, 35.4, 38.8].map((x) => ({ at: [x, -43.4] as XZ, back: [0, 1] as XZ })),
+  ] as MainFixture[],
+  lavs: [
+    ...[20.0, 34.25, 39.75].map((x) => ({ at: [x, L5_N] as XZ, back: [0, -1] as XZ })),
+    ...[24.1, 29.75, 42.0].map((x) => ({ at: [x, -43.4] as XZ, back: [0, 1] as XZ })),
+  ] as MainFixture[],
+  urinals: [] as MainFixture[],
+  screens: [] as { x: number; z: R2 }[],
+  fountains: [] as (MainFixture & { top: number })[],
+};
+
+// Level 5.5, the mezzanine at 161' (upper plan, page 22; Collin 2026-12-03):
+// all "NO WORK". The Kitchen along the north wall and down between the old
+// masonry at x 63 and grid 5, the Rest. Mezz east of grid 5 round its opening
+// to Level 5 (guarded), Elevators 550-M, Stair 5 on up to E6 (door ST5-5.5),
+// the top of Stair 3, and the landing at the foot of the bay stair. West of
+// x 63 the floor is open to Level 5. Local y: 0 is the Level 5.5 floor; the
+// E6 slab (170') over it.
+export const MAIN_L55 = {
+  columns: COLUMNS_UP_TOP(),
+  walls: [
+    // the Kitchen's edges on the open area: its south wall and the x 63 masonry
+    { x: [17.27, 62.9], z: [-43.4, -42.7], kind: "masonry" },
+    { x: [62.9, 63.6], z: [-42.7, -7.28], kind: "masonry" },
+    // grid 5, with its 4'-0" opening
+    { x: [76.0, 77.16], z: [-51.3, -41.0], kind: "masonry" },
+    { x: [76.0, 77.16], z: [-37.0, -7.28], kind: "masonry" },
+    // Elevators 550-M
+    { x: [77.16, 88.9], z: [-45.4, -44.6], kind: "masonry" },
+    { x: [92.5, 117.24], z: [-45.4, -44.6], kind: "masonry" },
+    ...STAIR5_UPPER_WALLS,
+    ...STAIR3_WALLS,
+  ] as MainWall[],
+  doors: [
+    { tag: "550-M", along: "x", plane: -45.0, span: [88.9, 92.5], t: 0.8, kind: "masonry" },
+    { tag: "ST5-5.5", along: "z", plane: 47.3, span: [-55.5, -51.8], t: 0.6, kind: "concrete" },
+  ] as MainDoor[],
+  cased: [{ tag: "5.5", along: "z", plane: 76.58, span: [-41.0, -37.0], t: 1.16, kind: "masonry" }] as MainDoor[],
+  elevators: MAIN_L2.elevators,
+  // Stair 5 on up to E6 (9 ft): one flight east along the north wall, so it
+  // lands by door ST5-6 at the stair's east end (the E6 plan)
+  stairs: [{ along: "x", from: 53.3, to: 63.3, side: [-60.7, -56.2], y: [0, 9], rail: 1 }] as MainFlight[],
+  landings: [
+    // Stair 6's landing, at the bay stair's foot (in the open area)
+    { x: [55.9, 59.8] as R2, z: [-10.5, -7.4] as R2, y: 0 },
+  ],
+  guards: [
+    // round the Rest. Mezz opening
+    { x: [83.1, 109.9] as R2, z: [-38.6, -38.3] as R2 },
+    { x: [83.1, 109.9] as R2, z: [-16.7, -16.4] as R2 },
+    { x: [83.1, 83.4] as R2, z: [-38.3, -16.7] as R2 },
+    { x: [109.6, 109.9] as R2, z: [-38.3, -16.7] as R2 },
+    // Stair 3's opening
+    { x: [97.6, 108.5] as R2, z: [-11.8, -11.5] as R2 },
+    // Stair 5: the drop past the west landing to the flight below
+    { x: [53.3, 53.6] as R2, z: [-56.0, -51.3] as R2 },
+  ],
+  // the E6 slab: Stair 5 and the bay stair's hatch (DECK_HATCH)
+  e6Holes: [
+    { x: [53.3, 63.3] as R2, z: [-60.7, -56.2] as R2 },
+    { x: [56.0, 59.8] as R2, z: [-23.0, -10.0] as R2 },
+  ],
+  toilets: [] as MainFixture[],
+  lavs: [] as MainFixture[],
+  urinals: [] as MainFixture[],
+  screens: [] as { x: number; z: R2 }[],
+  fountains: [] as (MainFixture & { top: number })[],
+};
+
+// Level E6, 170' (lower plan, page 22; Collin 2026-12-03): built inside only
+// along the north wall, under the Auger roof (the Level 6 South Deck, the
+// central gable's bay and the east sheds are already modeled, open from
+// 170'): Stair 5's top (door ST5-6 south out of it into 606), Elevators 650
+// (door 650), and the rest "NO WORK" (the "future restrooms" left out).
+// Local y: 0 is the E6 floor; the Auger roof slab over it.
+export const MAIN_E6 = {
+  columns: COLUMNS_UP_TOP().filter((c) => (c.z[0] + c.z[1]) / 2 < -42.4),
+  walls: [
+    { x: [47.0, 47.6], z: [-60.9, -50.7], kind: "concrete" },
+    { x: [47.6, 63.0], z: [-51.3, -50.7], kind: "concrete" },
+    { x: [66.0, 67.4], z: [-51.3, -50.7], kind: "concrete" },
+    { x: [66.8, 67.4], z: [-60.9, -51.3], kind: "concrete" },
+    // Elevators 650
+    { x: [77.16, 88.9], z: [-45.4, -44.6], kind: "masonry" },
+    { x: [92.5, 94.4], z: [-45.4, -44.6], kind: "masonry" },
+  ] as MainWall[],
+  doors: [
+    { tag: "ST5-6", along: "x", plane: -51.0, span: [63.0, 66.0], t: 0.6, kind: "concrete" },
+    { tag: "650", along: "x", plane: -45.0, span: [88.9, 92.5], t: 0.8, kind: "masonry" },
+  ] as MainDoor[],
+  cased: [] as MainDoor[],
+  elevators: MAIN_L2.elevators,
+  stairs: [] as MainFlight[],
+  landings: [] as { x: R2; z: R2; y: number }[],
+  guards: [
+    { x: [53.3, 63.3] as R2, z: [-56.2, -55.9] as R2 },
+    { x: [53.0, 53.3] as R2, z: [-60.7, -56.2] as R2 },
+  ],
+  toilets: [] as MainFixture[],
+  lavs: [] as MainFixture[],
+  urinals: [] as MainFixture[],
+  screens: [] as { x: number; z: R2 }[],
+  fountains: [] as (MainFixture & { top: number })[],
+};
+
 // ---- Concrete wall columns (pilasters) -------------------------------------
 // Light-gray concrete columns standing slightly proud of the brick. Collin
 // (2026-11-25): "these columns exist all over the building". Each one is
@@ -444,6 +1154,27 @@ export const WEST_RAMP_RAIL = {
 // frame outlines measured on A401; both hinged on the right seen from outside
 // (1/A100 swings). ST4-1A replaces the elevation's small window there: from
 // that window's head down to the landing.
+// the wing's last two walls in 3D tan brick the same way (Collin 2026-11-30):
+// grid B from the main NE corner column to grid 10 (outside +z; W29 and the
+// HM door EAST_HM_DOOR in it), and the grid 10 return from there out to the
+// wing's east wall (outside -x). Both carry the roof's brick parapet and its
+// rowlock cap on round from the east wall.
+export const WING_GRID_B_BRICK = {
+  seed: 191,
+  returnSeed: 197,
+  colFace: 118.74, // the main NE corner column's east face (x g9 - 0.6 + 0.9)
+};
+// the HM door at Level 1 just north of grid 9 on the east face (Collin
+// 2026-11-30): // a typical HM door (HM_DOOR, 3'-0" x 7'-0" leaf in its 2"
+// frame), left hand reverse (hinged on the left seen from outside, out-
+// swinging; Collin 2026-11-30), its jamb against the main NE corner column's
+// face. The drawn door, window and stone sill there are gone: the wall is 3D
+// brick now (WING_GRID_B_BRICK), the frame flush with its face.
+export const EAST_HM_DOOR = {
+  u: [WING_GRID_B_BRICK.colFace, WING_GRID_B_BRICK.colFace + 3 + 4 / 12] as [number, number],
+  y: [0, 7 + 2 / 12] as [number, number],
+  hinge: "left" as const,
+};
 export const WEST_HM_DOORS = {
   st41a: { u: [112.11, 115.9] as [number, number], y: [0, 7.11] as [number, number], hinge: "right" as const },
   d102a: { u: [126.37, 130.14] as [number, number], y: [0, 7.19] as [number, number], hinge: "right" as const },
@@ -1436,7 +2167,7 @@ export const STAIR_LANDINGS: Landing[] = [
 //    seen from outside; they set the mullion positions (scaled to fit)
 export type WindowSystem = "SF" | "WW" | "CW";
 // WC: the main west face's concrete band (WEST_CONCRETE), 2" behind the brick
-export type WindowWall = "E" | "ET" | "EW" | "W" | "WC" | "WP" | "WW" | "S" | "ST" | "N" | "NT" | "NW" | "LB" | "LS" | "LN";
+export type WindowWall = "E" | "ET" | "EW" | "W" | "WC" | "WP" | "WW" | "S" | "ST" | "N" | "NP" | "NT" | "NW" | "LB" | "LS" | "LN";
 // W5 on the west face, Level 5: its north jamb 4" short of the grid-5
 // column (Collin 2026-11-28); the sheet draws it ~5" further north, against
 // its narrower column
@@ -1456,6 +2187,12 @@ export type WindowSpec = {
   nis?: boolean; // "not in scope" on the shop drawings: built as measured
   stoneSill?: boolean; // a 3D stone sill under it (STONE_SILL), in a 3D brick facade
   panelRows?: number; // bottom rows that are solid panels, not glass (an overhead door's)
+  // a storefront door (STOREFRONT_DOOR) in the frame's bottom row: in place
+  // of lites[0]..lites[1] (0-based, left to right from outside), the
+  // mullions beside them run down to the door's sill y0 as its jambs, the
+  // frame's sill is gone there, the lowest horizontal is its head; hinge
+  // seen from outside
+  door?: { lites: [number, number]; y0: number; hinge: "left" | "right" };
 };
 
 // framing systems (frame sheets): sightline, depth, perimeter border (in)
@@ -1564,6 +2301,25 @@ export const HM_DOOR = {
 // frame) with a glass lite: 4" stiles and top rail, 10" bottom rail, an
 // offset pull on the lock stile (Collin 2026-11-28: "a typical storefront
 // door with transom")
+// Doors 350 (corridor) and ST4-3B (Stair 4) from Level 3 onto the wing roof,
+// on the New Precast Structure's north face (Collin 2026-11-30; 040 A102 and
+// the A910 schedule): type FG, hollow metal full glass, 3'-0" x 7'-0" x 1 3/4"
+// painted HM leaves in frame F4 (not drawn in A910's legend: HM_DOOR's 2"
+// frame, with the transom drawn on A402 over a 4" bar). FG (A910 legend): 6"
+// stiles and top rail, 10" bottom rail, glass between. Both swing in (A102),
+// so their hinges are inside; hinge seen from outside. z from the A402 north
+// sheet: 350 is 0.4 west of the sheet like the window beside it
+// (NORTH_DOOR_SHIFT), ST4-3B as drawn.
+export const NORTH_PRECAST_DOORS = {
+  leaf: { w: 3, h: 7 },
+  fg: { stile: 6 / 12, top: 6 / 12, bottom: 10 / 12 },
+  transomBar: 4 / 12,
+  transomTop: 35.48, // the drawn frame top
+  doors: [
+    { tag: "350", z: [-46.77, -46.77 - (3 + 4 / 12)] as [number, number], hinge: "left" as const },
+    { tag: "ST4-3B", z: [-57.40, -57.40 - (3 + 4 / 12)] as [number, number], hinge: "right" as const },
+  ],
+};
 export const STOREFRONT_DOOR = {
   leafT: 1.75 / 12,
   clear: 1 / 8 / 12,
@@ -1855,7 +2611,24 @@ export const WINDOWS: WindowSpec[] = [
     { tag: "CW2", wall: "N", u, y0: 54.5, w: 209, h: 155, cols: [54, 91, 54], rows: [60.5, 87], sys: "CW" },
     { tag: "WW13", wall: "N", u, y0: 42.14, w: 210, h: 90, cols: [63.5, 74, 63.5], rows: [60.875, 20.875], sys: "WW" },
   ]),
-  { tag: "W12", wall: "N", u: -16.47, y0: 30.86, w: 209.5, h: 56, cols: eq(14), rows: eq(2), sys: "SF" },
+  // W12 (missing from the shop set; Collin 2026-11-30): four equal rows, and
+  // a door onto the wing roof in lites 4-6 from the left, its head the lowest
+  // horizontal (8'-0" off the roof deck), left hand reverse
+  {
+    tag: "W12",
+    wall: "N",
+    u: -16.47,
+    y0: 30.86,
+    w: 209.5,
+    h: 56,
+    cols: eq(14),
+    rows: eq(4),
+    sys: "SF",
+    door: { lites: [3, 5], y0: WING_ROOF.y, hinge: "left" },
+  },
+  // (no window between doors 350 and ST4-3B on the New Precast Structure's
+  // north face: it looked into Stair 4, whose enclosure has to stay closed
+  // off by code; removed, Collin 2026-12-04)
   // (the 5-lite window west of it, between the piers, is the Speakeasy's:
   // SpeakeasyWall.tsx)
   { tag: "CW6", wall: "NT", u: 0.91, y0: 85.0, w: 143, h: 143, cols: [], rows: [], sys: "CW", shape: "round" },
@@ -2038,6 +2811,20 @@ export const BRICK_FACADES: BrickFacade[] = [
     infill: [],
   },
   {
+    // A402 north, the main face above the wing roof (Collin 2026-11-30): 3D
+    // tan brick from the NW corner column to the NE corner column, wing roof
+    // deck to under the stone band, around the CW2 / WW13 / W12 windows (their
+    // jambs end on the columns) and down beside W12's door; the Speakeasy's
+    // back wall below its glass roof stays as it is (SpeakeasyWall.tsx)
+    name: "north, main face above the wing roof",
+    wall: "N",
+    u: [NW_CORNER_COLUMN.z[1], GZ.B - 1.5], // NW corner column's face to the NE corner column's face
+    y: [WING_ROOF.y, NORTH_ROOFLINE],
+    seed: 89,
+    infill: [],
+    openings: [{ u: [speakeasyWallZ().zW, speakeasyWallZ().zE], y: [WING_ROOF.y, SPEAKEASY_WALL.head], keep: true }],
+  },
+  {
     // A402 grid K to G (true south face, Collin's "west" end): above the CMU
     // to the roof slab, between the SW corner column and the grid-G column
     // (Collin 2026-11-27; the CMU below is its own facade)
@@ -2188,6 +2975,11 @@ export type DrawingErase = {
   repaint?: boolean;
 };
 export const DRAWING_ERASES: DrawingErase[] = [
+  // the drawn doors 350 and ST4-3B and the window between, on the New Precast
+  // Structure's north face: 3D now (NORTH_PRECAST_DOORS; Collin
+  // 2026-11-30). In the sheet's own z (the 3D ones sit 0.4 west of it).
+  { name: "north precast, door 350 and window", sheet: "north", u: [-55.2, -46.3], y: [H.l3, 35.7] },
+  { name: "north precast, door ST4-3B", sheet: "north", u: [-60.95, -57.2], y: [H.l3, 35.7] },
   // the wing's west wall, now 3D brick and CMU to the parapet cap
   // (WING_WEST_BRICK; Collin 2026-11-29)
   { name: "wing west wall", sheet: "west", u: [GX.g9, GX.g13], y: [GRADE, WING_ROOF.cap] },
@@ -2214,6 +3006,9 @@ export const DRAWING_ERASES: DrawingErase[] = [
   // the Level 6 South Deck's parapet, now 3D brick (DECK_PARAPET)
   { name: "deck parapet, east face", sheet: "east", u: [GX.g2 - 0.2, SOUTH_DECK.x[1]], y: [SOUTH_DECK_EDGE.y[1], DECK_CURB_TOP] },
   { name: "deck parapet, south face", sheet: "south", u: [SOUTH_DECK.z[0], GZ.B + 0.2], y: [SOUTH_DECK_EDGE.y[1], DECK_CURB_TOP] },
+  // grid B between grids 9 and 10, now 3D brick to the parapet cap
+  // (WING_GRID_B_BRICK; Collin 2026-11-30)
+  { name: "wing grid B, grids 9-10", sheet: "east", u: [118.5, GX.g10], y: [GRADE, WING_ROOF.guardTop] },
   // the west concrete band, now 3D (WEST_CONCRETE)
   {
     name: "west concrete band",

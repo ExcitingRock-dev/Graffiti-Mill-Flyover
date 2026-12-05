@@ -12,6 +12,7 @@ import { BrickFacades } from "./BrickFacades";
 import { WestConcrete } from "./WestConcrete";
 import { EntryVestibule } from "./EntryVestibule";
 import { WingInterior } from "./WingInterior";
+import { MainInterior } from "./MainInterior";
 import { worldUV } from "./uv";
 import {
   EAST_ROOF_EDGE,
@@ -35,9 +36,13 @@ import {
   EAVE,
   HG_ROOF_EXTENSION,
   SOUTH_DECK,
+  EAST_DOOR_BAY,
   SOUTH_DECK_EDGE,
   DECK_STEP_WALL,
   MAIN,
+  MAIN_L1,
+  MAIN_BUILT_TO,
+  TOWER_TERRACE,
   RINGS,
   LIGHT_WELL,
   LIGHT_WELL_POLY,
@@ -1043,6 +1048,34 @@ const insideSheds: Box3[] = HEAD_HOUSE.filter((v) => v.skin === "corrugated" && 
   y: [v.base, MAIN.top + 1],
   z: [v.z[0], v.z[1] + 1],
 }));
+// Levels 1 and 2 are built inside (MainInterior.tsx): the core stays only as
+// the outside walls' lining, MAIN_L1.lining deep, up to MAIN_BUILT_TO (the
+// Level 3 slab's top)
+const MAIN_L1_HOLLOW: Box3 = {
+  x: [MAIN.x0 + MAIN_L1.lining, MAIN.x1 - MAIN_L1.lining],
+  y: [-1, MAIN_BUILT_TO],
+  z: [MAIN.z0 + MAIN_L1.lining, MAIN.z1 - MAIN_L1.lining],
+};
+// over the precast tower's roof terrace the old core stays as a lining round
+// it (TOWER_TERRACE), so the hollow levels above 154' are closed off from it
+const TERRACE_LINING: Box3 = {
+  x: [TOWER_TERRACE.x0 - TOWER_TERRACE.lining, MAIN.x1 + 1],
+  y: [PRECAST_TOWER.roof - 0.35, MAIN_BUILT_TO + 1],
+  z: [MAIN.z0 - 1, TOWER_TERRACE.z1 + TOWER_TERRACE.lining],
+};
+const MAIN_HOLLOW: Box3[] = subtractBox(MAIN_L1_HOLLOW, TERRACE_LINING);
+// the precast tower's body and the elevator block (NewPrecast below) fill
+// the main core's NE corner themselves: the core is cut away there, or its
+// tan lining and their precast lining share the same faces and flicker
+// (z-fighting; Collin 2026-12-04)
+const PRECAST_OWN: Box3[] = [
+  {
+    x: [PRECAST_TOWER.x[0], GX.g9 + NEW_PRECAST.skin],
+    y: [NEW_PRECAST.grade - 1, PRECAST_TOWER.roof],
+    z: [GZ.K - NEW_PRECAST.skin, PRECAST_TOWER.z[1]],
+  },
+  { x: ELEVATOR.x, y: [ELEVATOR.base, MAIN_BUILT_TO], z: ELEVATOR.z },
+];
 const mainCorePieces = (): Box3[] => {
   const p = speakeasyPocket();
   return subtractAll(
@@ -1056,8 +1089,10 @@ const mainCorePieces = (): Box3[] => {
       stepWallRecessFloor,
       EAST_DOOR_BAY_CUT,
       ENTRY_INNER_CUT, // the inner storefront behind the entry vestibule
+      ...MAIN_HOLLOW, // the levels' insides (MainInterior.tsx)
       ...insideSheds,
       ...MAIN_CORE_POCKETS, // window openings (windowGeometry.ts)
+      ...PRECAST_OWN,
     ],
   );
 };
@@ -1218,11 +1253,16 @@ const SouthDeck: React.FC = () => {
   const bay = HEAD_HOUSE.find((v) => v.name === "HG central gable")!.opening!;
   return (
     <group>
+      {/* over the east door bay the slab stops behind its 3D brick, which
+          runs up to the deck edge; flush with the face its edge showed as a
+          gray band across the brick (Collin 2026-12-05) */}
       <Prism
         poly={[
           [x0, z0],
           [x1, z0],
-          [x1, z1],
+          [x1, z1 - EAST_DOOR_BAY.wall],
+          [EAST_DOOR_BAY.x[0], z1 - EAST_DOOR_BAY.wall],
+          [EAST_DOOR_BAY.x[0], z1],
           [x0, z1],
         ]}
         y0={d.y - 1.2}
@@ -1335,8 +1375,8 @@ const NewPrecastStructure: React.FC = () => {
     const prof = new THREE.Shape(
       (
         [
-          [e.z[0], e.base],
-          [e.z[1], e.base],
+          [e.z[0], MAIN_BUILT_TO],
+          [e.z[1], MAIN_BUILT_TO],
           [e.z[1], e.high],
           [e.z[0], e.low],
         ] as [number, number][]
@@ -1347,9 +1387,12 @@ const NewPrecastStructure: React.FC = () => {
       .translate(e.x[0], 0, 0);
     const geos = [
       // tower body, with the window openings cut in (windowGeometry.ts)
-      ...subtractAll([{ x: [t.x[0], N], y: [gr, t.roof - slab], z: [W, E] }], PRECAST_POCKETS).map((b) =>
+      ...subtractAll([{ x: [t.x[0], N], y: [gr, t.roof - slab], z: [W, E] }], [...PRECAST_POCKETS, ...MAIN_HOLLOW]).map((b) =>
         boxAt(b.x, b.y, b.z),
       ),
+      // the built levels are hollow (MainInterior.tsx): there only the
+      // outside walls stay, the elevator shafts are their own block
+      ...subtractAll([{ x: e.x, y: [e.base, MAIN_BUILT_TO], z: e.z }], MAIN_HOLLOW).map((b) => boxAt(b.x, b.y, b.z)),
       boxAt([N - pT, N], [t.roof - slab, t.top], [W, E]), // north parapet
       boxAt([t.x[0], N - pT], [t.roof - slab, t.top], [W, W + pT]), // west parapet
       elev,
@@ -1371,7 +1414,7 @@ const NewPrecastStructure: React.FC = () => {
       seg(P(e.x[1], t.roof, e.z[1]), P(e.x[1], e.high, e.z[1])), // elevator NE corner
       seg(P(e.x[1], e.low, W), P(e.x[1], e.high, e.z[1])), // north face top
       seg(P(e.x[0], e.low, W), P(e.x[0], e.high, e.z[1])), // south face top
-      seg(P(e.x[0], e.base, e.z[1]), P(e.x[0], e.high, e.z[1])),
+      seg(P(e.x[0], MAIN_BUILT_TO, e.z[1]), P(e.x[0], e.high, e.z[1])),
       seg(P(e.x[0], e.high, e.z[1]), P(e.x[1], e.high, e.z[1])),
     ].flat();
     const eg = new THREE.BufferGeometry();
@@ -1525,6 +1568,8 @@ export const Massing: React.FC = () => (
     <EastDoorBay />
     {/* the wing's inside (its slabs, columns, linings and the Tree Box) */}
     <WingInterior />
+    {/* the main building's inside, Level 1 (MainInterior.tsx) */}
+    <MainInterior />
     <Windows />
     <BrickFacades />
     <WestConcrete />
@@ -1661,27 +1706,9 @@ const insetRun = (path: XZ[], d: number): XZ[] => {
 const WingRoofGuard: React.FC = () => (
   <group>
     {WING_GUARD_RUNS.map((run, i) => {
-      // 6" brick parapet just inside the facade plane, roof deck to the cap
-      const wall = insetRun(run, 0.02 + WING_ROOF.parapetT / 2);
-      const h = WING_ROOF.cap - WING_ROOF.y;
+      // the brick parapet is 3D on every wall now (WingWallBrick, BrickFacades.tsx)
       return (
         <group key={i}>
-          {wall.slice(0, -1).map((a, j) => {
-            // the west, north and east walls' parapets are 3D brick (WingWallBrick)
-            if ((i === 0 && j <= 1) || (i === 1 && j <= 1)) return null;
-            const b = wall[j + 1];
-            const len = Math.hypot(b[0] - a[0], b[1] - a[1]) + WING_ROOF.parapetT;
-            return (
-              <mesh
-                key={j}
-                position={[(a[0] + b[0]) / 2, WING_ROOF.y + h / 2, (a[1] + b[1]) / 2]}
-                rotation={[0, Math.atan2(-(b[1] - a[1]), b[0] - a[0]), 0]}
-              >
-                <boxGeometry args={[len, h, WING_ROOF.parapetT]} />
-                <meshLambertMaterial color={C.brick} />
-              </mesh>
-            );
-          })}
           {/* slat guard behind (inside) the parapet, roof deck to the guard top */}
           <Railing
             path={insetRun(run, WING_ROOF.guardIn)}

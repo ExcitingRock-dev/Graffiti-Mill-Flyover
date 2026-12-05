@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import { EAST_DOOR_BAY as D, DoorBayOpening, TAN_BRICK } from "./plan";
+import { EAST_DOOR_BAY as D, DoorBayOpening, MAIN_CLEAR_BELOW, TAN_BRICK } from "./plan";
 import { Box, boxesGeometry, TanBrickWall, TanBrickWallSpec } from "./TanBrick";
 
 // The east overhead-door bay, grid 3-4 (EAST_DOOR_BAY in plan.ts; 2, 3, 4/A640).
@@ -21,6 +21,11 @@ const COL = {
 };
 const c = (hex: string) => new THREE.Color(hex);
 const box = (x: Range, y: Range, z: Range, color: string): Box => ({ x, y, z, color: c(color) });
+// the built levels' glass is clear (MainInterior.tsx; Collin 2026-12-03):
+// no dark backing skin there, the lites drawn see-through
+const clearAt = (y0: number) => y0 < MAIN_CLEAR_BELOW;
+const CLEAR_GLASS = new WeakSet<Box>();
+const CLEAR_OPACITY = 0.22; // as the windows' (Windows.tsx)
 
 // rough opening: clear opening plus the casing plate each side and at the head
 const rough = (o: DoorBayOpening) => {
@@ -110,7 +115,8 @@ const openingBoxes = (o: DoorBayOpening): Box[] => {
   const dx: Range = [x0 - D.door.overlap, x1 + D.door.overlap];
   const fr = D.door.frame;
   const glassZ: Range = [DOOR_Z[0] + 0.05, DOOR_Z[1] - 0.06];
-  out.push(box(dx, [y0, y1], [glassZ[0] - 0.02, glassZ[0]], COL.doorFrame)); // backing skin
+  const clear = clearAt(y0);
+  if (!clear) out.push(box(dx, [y0, y1], [glassZ[0] - 0.02, glassZ[0]], COL.doorFrame)); // backing skin
   const cols = o.infill === "ohd" ? (o.cols ?? 4) : 1;
   const rows = o.infill === "ohd" ? Math.max(1, Math.round((y1 - y0) / D.door.section)) : 1;
   // perimeter rails show inside the clear opening at the muntin width, the
@@ -133,7 +139,9 @@ const openingBoxes = (o: DoorBayOpening): Box[] => {
     const v = gv[0] + j * ph + (j - 1) * fr;
     out.push(box(gu, [v, v + fr], DOOR_Z, COL.doorFrame));
   }
-  out.push(box(dx, [y0, y1], glassZ, COL.glass));
+  const lite = box(dx, [y0, y1], glassZ, COL.glass);
+  if (clear) CLEAR_GLASS.add(lite);
+  out.push(lite);
 
   if (o.guard === false) return out;
   // 42" cable guardrail standing in the opening, just behind the face
@@ -158,13 +166,22 @@ const openingBoxes = (o: DoorBayOpening): Box[] => {
 };
 
 export const EastDoorBay: React.FC = () => {
-  const geo = useMemo(() => boxesGeometry(D.openings.flatMap(openingBoxes)), []);
+  const { geo, clear } = useMemo(() => {
+    const all = D.openings.flatMap(openingBoxes);
+    return { geo: boxesGeometry(all.filter((b) => !CLEAR_GLASS.has(b))), clear: all.filter((b) => CLEAR_GLASS.has(b)) };
+  }, []);
   return (
     <group name="EastDoorBay">
       <TanBrickWall spec={EAST_DOOR_BRICK} />
       <mesh geometry={geo}>
         <meshLambertMaterial vertexColors />
       </mesh>
+      {clear.map((b, i) => (
+        <mesh key={i} position={[(b.x[0] + b.x[1]) / 2, (b.y[0] + b.y[1]) / 2, (b.z[0] + b.z[1]) / 2]}>
+          <boxGeometry args={[b.x[1] - b.x[0], b.y[1] - b.y[0], b.z[1] - b.z[0]]} />
+          <meshBasicMaterial color={b.color} transparent opacity={CLEAR_OPACITY} depthWrite={false} />
+        </mesh>
+      ))}
     </group>
   );
 };

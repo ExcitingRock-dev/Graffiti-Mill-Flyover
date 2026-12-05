@@ -12,6 +12,8 @@ type ZY = [number, number];
 
 // a flat piece in the south run's plane (x from x0 to x0 + depth), outlined
 // in (z, y)
+// clear, the cafe built behind it (MainInterior.tsx; Collin 2026-12-03); was 0.75
+const VESTIBULE_GLASS = 0.22;
 const SouthPiece: React.FC<{ pts: ZY[]; x: Range; color: string; opacity?: number; line?: string }> = ({
   pts,
   x,
@@ -108,7 +110,7 @@ const StorefrontRun: React.FC<{ zOut: number; x: Range; startPost: number; head:
         <BoxXYZ key={"d" + i} x={b.x} y={b.y} z={leafZ} color={frame} lineColor={line} />
       ))}
       {glass.map((b, i) => (
-        <BoxXYZ key={"g" + i} x={b.x} y={b.y} z={gz} color={C.glass} lineColor="none" opacity={0.75} />
+        <BoxXYZ key={"g" + i} x={b.x} y={b.y} z={gz} color={C.glass} lineColor="none" opacity={VESTIBULE_GLASS} />
       ))}
       {/* threshold */}
       <BoxXYZ x={[dL, dR]} y={[0, 0.04]} z={[zOut - d, zOut + 0.05]} color={hw} lineColor="none" />
@@ -327,7 +329,7 @@ export const EntryVestibule: React.FC = () => {
         <SouthPiece key={"s" + i} pts={p} x={xS} color={frame} line={lineOnFrame} />
       ))}
       {southGlass.map((p, i) => (
-        <SouthPiece key={"sg" + i} pts={p} x={gxS} color={C.glass} opacity={0.75} />
+        <SouthPiece key={"sg" + i} pts={p} x={gxS} color={C.glass} opacity={VESTIBULE_GLASS} />
       ))}
       {/* canopy: Pro-Rib roof, fascia, soffits */}
       <VestibuleRoof roof={roof} />

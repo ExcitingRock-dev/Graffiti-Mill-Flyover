@@ -60,7 +60,7 @@ const insetPoly = (P: XZ[], inset: number[]): XZ[] => {
 };
 
 // a plan shape extruded from y0 to y1; its top and bottom UVs in feet
-const prismGeo = (poly: XZ[], y0: number, y1: number, holes: XZ[][] = []) => {
+export const prismGeo = (poly: XZ[], y0: number, y1: number, holes: XZ[][] = []) => {
   const s = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
   for (const h of holes) s.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));
   return new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false })
@@ -68,7 +68,7 @@ const prismGeo = (poly: XZ[], y0: number, y1: number, holes: XZ[][] = []) => {
     .translate(0, y0, 0);
 };
 
-const Concrete: React.FC<{ geo: THREE.BufferGeometry; look: ConcreteLook }> = ({ geo, look }) => {
+export const Concrete: React.FC<{ geo: THREE.BufferGeometry; look: ConcreteLook }> = ({ geo, look }) => {
   const [map, bump] = useMemo(() => [concreteTexture(look), concreteBumpTexture(look)], [look]);
   return (
     <mesh geometry={geo}>

@@ -4,8 +4,8 @@ import { concreteTexture } from "./concrete";
 import { corrugatedTexture } from "./Sheds";
 import { Box, boxesGeometry } from "./TanBrick";
 import { worldUV } from "./uv";
-import { CMU_BLOCK, GX, OBE_3000XT as XT, RAKED_W6, ROUND_CW6, ROUND_W22, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
-import { IN, WINDOW_WALLS, brickFacadeOf, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
+import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
+import { IN, WINDOW_WALLS, brickFacadeOf, doorSpan, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
 
 // The windows from the shop drawings (WINDOWS in plan.ts, geometry in
 // windowGeometry.ts), as real 3D units: black anodized frames and mullions at their
@@ -37,7 +37,15 @@ const glassTone = (i: number) => 0.84 + (((i * 2654435761) >>> 0) % 1000) / 1000
 // the wing's glass is clear, its inside built (WingInterior.tsx; Collin
 // 2026-11-29): its brick walls, the Tree Box, and grid B between grids 9 and 10
 const CLEAR_WALLS = new Set(["WW", "NW", "EW", "LB", "LS", "LN"]);
-const clearGlass = (w: WindowSpec) => CLEAR_WALLS.has(w.wall) || (w.wall === "E" && w.u > GX.g9 && w.u < GX.g10);
+// the main building's glass goes clear one level at a time as its inside is
+// built (MainInterior.tsx; Collin 2026-12-03): Levels 1 and 2 so far
+// (MAIN_CLEAR_BELOW), on the main block's outside walls (grids 2-9, grids K-B)
+const MAIN_WALLS = new Set(["E", "W", "WP", "WC", "S", "N", "NP"]);
+const inMain = (w: WindowSpec) => (w.wall === "S" || w.wall === "N" || w.wall === "NP" ? true : w.u > GX.g2 && w.u < GX.g9);
+const clearGlass = (w: WindowSpec) =>
+  CLEAR_WALLS.has(w.wall) ||
+  (w.wall === "E" && w.u > GX.g9 && w.u < GX.g10) ||
+  (MAIN_WALLS.has(w.wall) && inMain(w) && w.y0 < MAIN_CLEAR_BELOW);
 const GLASS_OPACITY = 0.22;
 
 type Parts = { boxes: Box[]; glass: Box[]; panes: Box[]; shapes: { geo: THREE.BufferGeometry; color: string }[]; fillers: THREE.BufferGeometry[] };
@@ -170,21 +178,66 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   const fd: Range = [dep.back, dep.front];
   const frame = c(COL.frame);
   const box = (a: Range, y: Range, d: Range, color: THREE.Color) => p.boxes.push({ x: a, y, z: d, color });
+  // a door in the bottom row (WindowSpec.door): no sill under it, its jamb
+  // mullions down to its sill
+  const door = doorSpan(w);
+  // [lo, hi] less the door's full width (its jambs' outer edges)
+  const besideDoor = (lo: number, hi: number): Range[] =>
+    door ? ([[lo, door.out[0]], [door.out[1], hi]] as Range[]).filter(([u, v]) => v - u > 1e-3) : [[lo, hi]];
+  // every 3000XT unit is the asset library's model in full (xtParts; Collin
+  // 2026-12-03: the default for Series 3000XT), unless it carries a door or
+  // solid panels, which the simple frame below handles
+  const xt = w.sys === "SF" && !door && !w.panelRows;
+  if (xt) xtParts(w, p, o);
+  else {
   // perimeter
   box([a0, a0 + b], [y0, y1], fd, frame);
   box([a1 - b, a1], [y0, y1], fd, frame);
-  box([a0 + b, a1 - b], [y0, y0 + b], fd, frame);
+  for (const r of besideDoor(a0 + b, a1 - b)) box(r, [y0, y0 + b], fd, frame);
   box([a0 + b, a1 - b], [y1 - b, y1], fd, frame);
   // mullions (full height) and horizontals; rows are listed top to bottom
   const ga: Range = [a0 + b, a1 - b];
   const gy: Range = [y0 + b, y1 - b];
-  for (const m of mullionRanges(ga[0], ga[1], w.cols, s)) box(m, gy, fd, frame);
+  for (const m of mullionRanges(ga[0], ga[1], w.cols, s)) {
+    const jamb = door && door.jambs.some((j) => j[0] === m[0]);
+    // the ones over the door stop at its head
+    const over = door && m[0] > door.clear[0] && m[1] < door.clear[1];
+    box(m, [jamb ? door.y0 : over ? door.head : gy[0], gy[1]], fd, frame);
+  }
   for (const m of mullionRanges(gy[0], gy[1], [...w.rows].reverse(), s)) box(ga, m, fd, frame);
-  p.glass.push({ x: ga, y: gy, z: [dep.glass - 0.02, dep.glass + 0.02], color: c(COL.glass) });
+  const gz: Range = [dep.glass - 0.02, dep.glass + 0.02];
+  if (!door) p.glass.push({ x: ga, y: gy, z: gz, color: c(COL.glass) });
+  else {
+    // the glass around the door: beside it, and over its head
+    for (const r of besideDoor(ga[0], ga[1])) p.glass.push({ x: r, y: gy, z: gz, color: c(COL.glass) });
+    p.glass.push({ x: door.out, y: [door.head, gy[1]], z: gz, color: c(COL.glass) });
+    // the leaf (STOREFRONT_DOOR) on the frame's outer face: stiles, rails,
+    // its glass, and the pull on the lock stile, across from the hinges
+    const S = STOREFRONT_DOOR;
+    const la: Range = [door.clear[0] + S.clear, door.clear[1] - S.clear];
+    const ly: Range = [door.y0 + S.clear, door.head - S.clear];
+    const ld: Range = [dep.front - S.leafT, dep.front];
+    const st = S.stile;
+    box([la[0], la[0] + st], ly, ld, frame);
+    box([la[1] - st, la[1]], ly, ld, frame);
+    box([la[0] + st, la[1] - st], [ly[1] - S.topRail, ly[1]], ld, frame);
+    box([la[0] + st, la[1] - st], [ly[0], ly[0] + S.bottomRail], ld, frame);
+    p.glass.push({ x: [la[0] + st, la[1] - st], y: [ly[0] + S.bottomRail, ly[1] - S.topRail], z: [ld[0] + 0.04, ld[1] - 0.04], color: c(COL.glass) });
+    const pa = w.door!.hinge === "left" ? la[1] - st / 2 : la[0] + st / 2;
+    const pd = S.pull.d;
+    const pull = c(S.pull.finish);
+    const py: Range = [door.y0 + S.pull.y - S.pull.len / 2, door.y0 + S.pull.y + S.pull.len / 2];
+    box([pa - pd / 2, pa + pd / 2], py, [dep.front + S.pull.standoff - pd, dep.front + S.pull.standoff], pull);
+    for (const e of [-1, 1]) {
+      const sy = door.y0 + S.pull.y + e * (S.pull.len / 2 - pd);
+      box([pa - pd / 4, pa + pd / 4], [sy - pd / 4, sy + pd / 4], [dep.front, dep.front + S.pull.standoff - pd], pull);
+    }
+  }
   // solid bottom panels: in the glass's plane, a little thicker so they cover it
   if (w.panelRows) {
     const hs = mullionRanges(gy[0], gy[1], [...w.rows].reverse(), s);
     box(ga, [gy[0], hs[w.panelRows - 1][0]], [dep.glass - 0.03, dep.glass + 0.03], c(COL.panel));
+  }
   }
 
   if (setting === "interior") return;
@@ -206,23 +259,32 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   if (!col0) box([a0 - rw, a0], [y0 - rw, y1 + rw], rd, rev);
   if (!col1) box([a1, a1 + rw], [y0 - rw, y1 + rw], rd, rev);
   box([a0, a1], [y1, y1 + rw], rd, rev);
+  // the wall returning beside the door, from its sill up under the window
+  if (door) {
+    box([door.out[0] - rw, door.out[0]], [door.y0, y0], rd, rev);
+    box([door.out[1], door.out[1] + rw], [door.y0, y0], rd, rev);
+  }
   // on a stone sill (BrickFacades.tsx) there is no wash or flashing
   if (inBrick && w.stoneSill) return;
   // in exposed concrete the sill is concrete too: no wash, no flashing
   // (Collin 2026-11-28)
   if (setting === "concrete") {
-    box([a0, a1], [y0 - rw, y0], rd, rev);
+    for (const r of besideDoor(a0, a1)) box(r, [y0 - rw, y0], rd, rev);
     return;
   }
-  box([a0, a1], [y0 - rw, y0 - FLASH_T], rd, setting === "brick" ? c(COL.wash) : rev);
+  // a 3000XT unit's sill receptor sits on the flashing
+  const under = xt ? XT.sillRec * IN : 0;
+  for (const r of besideDoor(a0, a1)) box(r, [y0 - rw, y0 - FLASH_T - under], rd, setting === "brick" ? c(COL.wash) : rev);
   // sill flashing from the frame out past the face, with a drip
   const flash = c(COL.flashing);
   const tip = dep.face + dep.sillProud;
   // in 3D brick the top course ends exactly at the opening's bottom: lift the
   // flashing a hair so its top doesn't share that plane (Collin 2026-11-27)
-  const lift = inBrick ? FLASH_LIFT : 0;
-  box([a0, a1], [y0 - FLASH_T + lift, y0 + lift], [dep.back + 0.05, tip], flash);
-  box([a0, a1], [y0 - FLASH_T - 0.08 + lift, y0 - FLASH_T + lift], [tip - 0.025, tip], flash);
+  const lift = (inBrick ? FLASH_LIFT : 0) - under;
+  for (const r of besideDoor(a0, a1)) {
+    box(r, [y0 - FLASH_T + lift, y0 + lift], [dep.back + 0.05, tip], flash);
+    box(r, [y0 - FLASH_T - 0.08 + lift, y0 - FLASH_T + lift], [tip - 0.025, tip], flash);
+  }
 };
 
 const roundParts = (w: WindowSpec, p: Parts) => {
@@ -273,12 +335,8 @@ const roundParts = (w: WindowSpec, p: Parts) => {
   const fg = extrude(fill, [dep.back - 0.6, front]);
   if (setting === "tower") p.fillers.push(fg);
   else p.shapes.push({ geo: fg, color: REVEAL[setting] });
-  // a short sill flashing tick under the circle's bottom (none in exposed
-  // concrete, Collin 2026-11-28)
-  if (setting === "concrete") return;
-  const flash = c(COL.flashing);
-  const tip = dep.face + dep.sillProud;
-  p.boxes.push({ x: [-0.35 * R, 0.35 * R], y: [cy - R - FLASH_T, cy - R + 0.02], z: [dep.back + 0.05, tip], color: flash });
+  // no sill flashing under a round unit: a straight tick can't follow the
+  // circle (Collin 2026-12-04)
 };
 
 const rakedParts = (w: WindowSpec, p: Parts) => {
@@ -381,13 +439,22 @@ export const Windows: React.FC = () => {
             ) : null}
             {u.panes ? (
               <mesh geometry={u.panes}>
-                <meshBasicMaterial color={u.glassColor} transparent opacity={XT.paneOpacity} depthWrite={false} />
+                {u.clear ? (
+                  <meshBasicMaterial color={u.glassColor} transparent opacity={XT.paneOpacity} depthWrite={false} />
+                ) : (
+                  <meshBasicMaterial color={u.glassColor} />
+                )}
               </mesh>
             ) : null}
             {u.shapes.map((s, j) => (
               <mesh key={j} geometry={s.geo}>
                 {s.color === "glass" ? (
-                  <meshBasicMaterial color={u.glassColor} />
+                  // the raked and round lites go clear with their level too
+                  u.clear ? (
+                    <meshBasicMaterial color={u.glassColor} transparent opacity={GLASS_OPACITY} depthWrite={false} />
+                  ) : (
+                    <meshBasicMaterial color={u.glassColor} />
+                  )
                 ) : (
                   <meshLambertMaterial color={s.color} />
                 )}

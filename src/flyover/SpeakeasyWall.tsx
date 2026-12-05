@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import { GX, H, PIER, SPEAKEASY_WALL as W, speakeasyPocket, speakeasyWallZ } from "./plan";
+import { GX, H, MAIN_BUILT_TO, PIER, SPEAKEASY_WALL as W, speakeasyPocket, speakeasyWallZ } from "./plan";
 import { boxesGeometry, rngFrom } from "./TanBrick";
 
 // The Speakeasy's back wall (grid 9 north face, pier to pier). Built as real
@@ -332,7 +332,9 @@ export const SpeakeasyWall: React.FC = () => {
       <mesh geometry={frame}>
         <meshLambertMaterial vertexColors />
       </mesh>
-      {/* the dark void beyond the smashed opening (inside faces only) */}
+      {/* the dark void beyond the smashed opening (inside faces only);
+          once Level 3's interior is built, the real speakeasy shows through instead */}
+      {MAIN_BUILT_TO <= H.l3 && (
       <mesh
         position={[
           (pocket.x[0] + pocket.x[1]) / 2,
@@ -349,6 +351,7 @@ export const SpeakeasyWall: React.FC = () => {
         />
         <meshBasicMaterial color="#141210" side={THREE.BackSide} />
       </mesh>
+      )}
     </group>
   );
 };

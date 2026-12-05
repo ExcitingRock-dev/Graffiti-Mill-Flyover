@@ -15,6 +15,10 @@ import {
   WING_WEST_BRICK,
   WING_NORTH_BRICK,
   WING_EAST_BRICK,
+  WING_GRID_B_BRICK,
+  GZ,
+  wingEastZ,
+  EAST_HM_DOOR,
   WING_EAST,
   NORTH_STAIR_GAP,
   DECK_PARAPET,
@@ -164,17 +168,19 @@ const WingWallBrick: React.FC<{
   local?: React.ReactNode; // more parts, in this frame
   lining?: Range; // s span of the inside lining (WING_INTERIOR)
   liningHoles?: Hole[]; // its openings besides the windows
-}> = ({ origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes = [], gaps = [], blocks = [], children, corners, bond = 0, capSpan, local, lining, liningHoles = [] }) => {
+  winU?: Range; // only the wall's windows centered in this u span
+}> = ({ origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes = [], gaps = [], blocks = [], children, corners, bond = 0, capSpan, local, lining, liningHoles = [], winU }) => {
   const [foundMap, foundBump] = useMemo(() => [concreteTexture("westBand"), concreteBumpTexture("westBand")], []);
   const parts = useMemo(() => {
     const capY0 = WING_ROOF.cap - WING_WEST_BRICK.cap;
+    const WALL_WINDOWS = WINDOWS.filter((w) => w.wall === wall && (!winU || (w.u > winU[0] && w.u < winU[1])));
     // the columns on the wall, as s spans (to their tops)
     const cols: Hole[] = PIERS.filter((p) => pier(p.name)).map((p) => {
       const ss = p.poly.map(([x, z]) => (x - origin[0]) * dir[0] + (z - origin[1]) * dir[1]);
       return { u: [Math.min(...ss), Math.max(...ss)] as Range, y: [FINISH_GRADE, p.top] as Range };
     });
     // the windows: their outlines, centered on u
-    const wins: Hole[] = WINDOWS.filter((w) => w.wall === wall).map((w) => {
+    const wins: Hole[] = WALL_WINDOWS.map((w) => {
       const c = uToS(w.u), h = w.w / 24;
       return { u: [c - h, c + h] as Range, y: [w.y0, w.y0 + w.h / 12] as Range };
     });
@@ -182,7 +188,7 @@ const WingWallBrick: React.FC<{
     // stone sills (STONE_SILL) under the windows that have one: past each
     // jamb by the lug (but not into a column), from the brick's back out
     // past its face
-    const sills = WINDOWS.filter((w) => w.wall === wall && w.stoneSill).map((w) => {
+    const sills = WALL_WINDOWS.filter((w) => w.stoneSill).map((w) => {
       const c = uToS(w.u), h = w.w / 24;
       let a0 = c - h - STONE_SILL.lug, a1 = c + h + STONE_SILL.lug;
       for (const k of cols) {
@@ -259,7 +265,7 @@ const WingWallBrick: React.FC<{
       lin = new THREE.ExtrudeGeometry(sh, { depth: WING_INTERIOR.lining - BRICK_BACK, bevelEnabled: false }).translate(0, 0, BRICK_BACK);
     }
     return { specs: [out, ...blocks, ...ins], cap, found, sills, lin };
-  }, [origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes, gaps, blocks, corners, bond, capSpan, lining, liningHoles]);
+  }, [origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes, gaps, blocks, corners, bond, capSpan, lining, liningHoles, winU]);
   return (
     <group>
       <group position={[origin[0], 0, origin[1]]} rotation={[0, -Math.atan2(dir[1], dir[0]), 0]}>
@@ -414,9 +420,10 @@ const EW_OUTX = EW_DIR[1]; // x of the outward normal (dz, -dx)
 const ewS = (u: number) => (u - GX.g13) / EW_DIR[0];
 // where the outer face meets the north wall's outer face (x = g13 + proud)
 // and the grid 10 return's (x = g10)
-const EW_OUTER: Range = [(DRAWING_PROUD * (1 - EW_OUTX)) / EW_DIR[0], EW_LEN - (EW_OUTX * DRAWING_PROUD) / EW_DIR[0]];
-// the deck side from where it meets the north wall's deck side
-const EW_INNER: Range = [(PARAPET_IN * (EW_OUTX - 1)) / EW_DIR[0], EW_LEN];
+const EW_OUTER: Range = [(DRAWING_PROUD * (1 - EW_OUTX)) / EW_DIR[0], EW_LEN - (DRAWING_PROUD * (1 + EW_OUTX)) / EW_DIR[0]];
+// the deck side from where it meets the north wall's deck side to where it
+// meets the grid 10 return's (WingReturnBrick)
+const EW_INNER: Range = [(PARAPET_IN * (EW_OUTX - 1)) / EW_DIR[0], EW_LEN + (PARAPET_IN * (1 + EW_OUTX)) / EW_DIR[0]];
 const ewPier = (n: string) => n.startsWith("wing east") || n === "wing NE corner";
 const TB = WE.treeBox;
 const TB_S: Range = [ewS(TB.u[1]), ewS(TB.u[0])];
@@ -483,11 +490,66 @@ export const WingEastBrick: React.FC = () => (
   />
 );
 
+// grid B, grid 10 to the main NE corner column (WING_GRID_B_BRICK): s from
+// the inside corner at grid 10 (x = g10 - s), outside +z. The return's brick
+// face closes the corner (this wall's outside starts there), and its deck
+// side starts at the return's deck side; both stop at the column.
+const GB = WING_GRID_B_BRICK;
+const GB_O: XZ = [GX.g10, GZ.B];
+const GB_DIR: XZ = [-1, 0];
+const gbS = (u: number) => GX.g10 - u;
+const GB_END = gbS(GB.colFace);
+const GB_DOOR: Hole[] = [{ u: [gbS(EAST_HM_DOOR.u[1]), gbS(EAST_HM_DOOR.u[0])], y: [FINISH_GRADE, EAST_HM_DOOR.y[1]] }];
+const gbPier = (n: string) => n.startsWith("main NE corner");
+const GB_WIN_U: Range = [GB.colFace, GX.g10];
+const GB_INNER: Range = [-PARAPET_IN, GB_END];
+const WingGridBBrick: React.FC = () => (
+  <WingWallBrick
+    origin={GB_O}
+    dir={GB_DIR}
+    outer={[DRAWING_PROUD, GB_END]}
+    inner={GB_INNER}
+    seed={GB.seed}
+    bottom={WING_WEST_BRICK.bottom}
+    pier={gbPier}
+    wall="E"
+    winU={GB_WIN_U}
+    uToS={gbS}
+    holes={GB_DOOR}
+  />
+);
+// the grid 10 return (x = g10), s from the wing's east wall corner (z10)
+// toward grid B (z = z10 - s), outside -x. The east wall's brick runs on to
+// this face (its outside starts behind it); it runs on to grid B's face.
+const RT_O: XZ = [GX.g10, WING_EAST.z10];
+const RT_DIR: XZ = [0, -1];
+const RT_LEN = WING_EAST.z10 - GZ.B;
+const EW_COS = -EW_DIR[0]; // the east wall's slant against x
+// the east wall's deck side where it crosses x = g10 + PARAPET_IN
+const RT_IN0 = WING_EAST.z10 - (wingEastZ(GX.g10 + PARAPET_IN) - PARAPET_IN / EW_COS);
+const rtPier = (n: string) => n === "wing east grid 10 corner";
+const WingReturnBrick: React.FC = () => (
+  <WingWallBrick
+    origin={RT_O}
+    dir={RT_DIR}
+    outer={[BRICK_BACK / EW_COS, RT_LEN - DRAWING_PROUD]}
+    inner={[RT_IN0, RT_LEN + PARAPET_IN]}
+    capSpan={[PARAPET_IN / EW_COS, RT_LEN - DRAWING_PROUD]}
+    seed={GB.returnSeed}
+    bottom={WING_WEST_BRICK.bottom}
+    pier={rtPier}
+    wall="none"
+    uToS={(u) => u}
+  />
+);
+
 export const BrickFacades: React.FC = () => (
   <group>
     <WingWestBrick />
     <WingNorthBrick />
     <WingEastBrick />
+    <WingGridBBrick />
+    <WingReturnBrick />
     {BRICK_FACADES.map((f) => (
       <Facade key={f.name} f={f} />
     ))}
