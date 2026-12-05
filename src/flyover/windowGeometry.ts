@@ -32,7 +32,9 @@ import {
   ROUND_CW6,
   ROUND_W22,
   OBE_3000XT,
+  OBE_TCR225,
   TOWER,
+  TOWER_TCR_SILL,
   STAIR1_NORTH_DOOR,
   WEST_CONCRETE,
   WEST_L1,
@@ -65,6 +67,17 @@ export const isXtUnit = (w: WindowSpec) => w.sys === "SF" && !w.door && !w.panel
 // them and hid the flashing); under anything else, at the opening
 export const brickSillDrop = (w: WindowSpec) =>
   w.stoneSill || !isXtUnit(w) ? 0 : OBE_3000XT.sillRec / 12 + FLASH_T - FLASH_LIFT + 0.005;
+
+// a TCR-225 unit built in full (Windows.tsx tcrParts); the overhead doors
+// framed in the WW system keep the simple frame
+export const isTcrUnit = (w: WindowSpec) => w.sys === "WW" && w.tag.startsWith("WW") && !w.door && !w.panelRows;
+// one in the stair tower: on shims, its flashing a joint below it
+// (TOWER_TCR_SILL; Collin 2026-12-05)
+export const isTowerTcr = (w: WindowSpec) => WINDOW_WALLS[w.wall].setting === "tower" && isTcrUnit(w);
+// (ft) below the frame to the flashing's top at the room side: the sill
+// receptor and the shim joint; and down to its underside at the face
+export const towerSillUnder = (w: WindowSpec) => (isTowerTcr(w) ? (OBE_TCR225.sillRec + TOWER_TCR_SILL.shim) / 12 : 0);
+export const towerSillDrop = (w: WindowSpec) => (isTowerTcr(w) ? towerSillUnder(w) + TOWER_TCR_SILL.drop / 12 + FLASH_T : 0);
 
 // the facade drawings float this far proud of the wall line (Building.tsx)
 export const DRAWING_PROUD = 0.15;
@@ -317,7 +330,8 @@ export const windowPocket = (w: WindowSpec): Box3 | null => {
   const a: Range = [b.a[0] - POCKET_EXTRA, b.a[1] + POCKET_EXTRA];
   // down to a door's sill (the core's cut wider than the door there, behind
   // the drawing)
-  const y: Range = [(w.door ? w.door.y0 : b.y[0]) - POCKET_EXTRA, b.y[1] + POCKET_EXTRA];
+  // (in the tower, down past the receptor, the shim joint and the flashing)
+  const y: Range = [(w.door ? w.door.y0 : b.y[0] - towerSillDrop(w)) - POCKET_EXTRA, b.y[1] + POCKET_EXTRA];
   const d: Range = [dep.back - 0.6, 1.0];
   const p = [toWorld(w, a[0], 0, d[0]), toWorld(w, a[1], 0, d[1])];
   return {

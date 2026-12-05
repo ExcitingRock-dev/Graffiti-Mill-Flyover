@@ -5,8 +5,8 @@ import { corrugatedTexture } from "./Sheds";
 import { relianceFrame } from "./reliance";
 import { Box, boxesGeometry } from "./TanBrick";
 import { worldUV } from "./uv";
-import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, OBE_RELIANCE as RELIANCE, OBE_TCR225 as TCR, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
-import { FLASH_LIFT, FLASH_T, IN, WINDOW_WALLS, brickFacadeOf, isXtUnit, doorSpan, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
+import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, OBE_RELIANCE as RELIANCE, OBE_TCR225 as TCR, TOWER_TCR_SILL, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
+import { FLASH_LIFT, FLASH_T, IN, isTcrUnit, isTowerTcr, towerSillDrop, towerSillUnder, WINDOW_WALLS, brickFacadeOf, isXtUnit, doorSpan, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
 
 // The windows from the shop drawings (WINDOWS in plan.ts, geometry in
 // windowGeometry.ts), as real 3D units: black anodized frames and mullions at their
@@ -34,8 +34,9 @@ const behindFace = (setting: string) => setting === "brick" || setting === "conc
 const glassTone = (i: number) => 0.84 + (((i * 2654435761) >>> 0) % 1000) / 1000 * 0.16;
 
 // the wing's glass is clear, its inside built (WingInterior.tsx; Collin
-// 2026-11-29): its brick walls, the Tree Box, and grid B between grids 9 and 10
-const CLEAR_WALLS = new Set(["WW", "NW", "EW", "LB", "LS", "LN"]);
+// 2026-11-29): its brick walls, the Tree Box, and grid B between grids 9 and 10;
+// and the stair tower's, its TCR-225 units and round CW6 lites (Collin 2026-12-05)
+const CLEAR_WALLS = new Set(["WW", "NW", "EW", "LB", "LS", "LN", "ET", "ST", "NT"]);
 // the main building's glass goes clear one level at a time as its inside is
 // built (MainInterior.tsx; Collin 2026-12-03): Levels 1 and 2 so far
 // (MAIN_CLEAR_BELOW), on the main block's outside walls (grids 2-9, grids K-B)
@@ -260,13 +261,24 @@ const tcrParts = (w: WindowSpec, p: Parts, o: { a: Range; y: Range }) => {
   const jj = TCR.jambJoint * IN;
   const jh = TCR.joint * IN;
   const seal = c(XT.colors.sealant);
-  const bot = y0 - rh - jh;
+  // in the stair tower the unit sits on 1/4" shims over the sill flashing
+  // (TOWER_TCR_SILL; Collin 2026-12-05): the sill joint is the shim joint
+  const shimmed = isTowerTcr(w);
+  const sj = shimmed ? TOWER_TCR_SILL.shim * IN : jh;
+  const bot = y0 - rh - sj;
   const top = y1 + hr + jh;
   const [onCol0, onCol1] = jambsOnColumns(w);
   for (const d of [[F - IN / 2, F - IN / 16], [B + IN / 16, B + IN / 2]] as Range[]) {
     if (!onCol0) box([a0 - jj, a0], [bot, top], d, seal);
     if (!onCol1) box([a1, a1 + jj], [bot, top], d, seal);
     box([a0, a1], [bot, y0 - rh], d, seal);
+  }
+  if (shimmed) {
+    // the shims: under each jamb and each vertical, between the sealant joints
+    const sl = TOWER_TCR_SILL.shimLen * IN;
+    const shim = c(XT.colors.spacer);
+    const at = [a0 + sl / 2, ...verts.map((m) => (m[0] + m[1]) / 2), a1 - sl / 2];
+    for (const m of at) box([m - sl / 2, m + sl / 2], [bot, y0 - rh], [B + IN / 2, F - IN / 2], shim);
   }
   box([a0, a1], [y1 + hr, top], [F - IN / 4, F + (3 / 16) * IN], seal);
   box([a0, a1], [y1 + hr, top], [B + IN / 16, B + IN / 2], seal);
@@ -340,7 +352,7 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   // and every TCR-225 window (tagged WW) is the asset library's model in full
   // too (tcrParts; Collin 2026-12-05: the default for TCR-225), on the same
   // terms; the overhead doors framed in the WW system keep the simple frame
-  const tcr = w.sys === "WW" && w.tag.startsWith("WW") && !door && !w.panelRows;
+  const tcr = isTcrUnit(w);
   // and every Reliance curtain wall (tagged CW) is the asset library's
   // Reliance Curtainwall - 5.2 frame (cwParts; Collin 2026-12-05), same terms
   const cw = w.sys === "CW" && w.tag.startsWith("CW") && !door && !w.panelRows;
@@ -414,8 +426,10 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   // a jamb on a column has the column's side for its return (Collin
   // 2026-11-28: the two overlapped at the jambs)
   const [col0, col1] = jambsOnColumns(w);
-  if (!col0) box([a0 - rw, a0], [y0 - rw, y1 + rw], rd, rev);
-  if (!col1) box([a1, a1 + rw], [y0 - rw, y1 + rw], rd, rev);
+  // (in the stair tower, on down past the flashing to the cut's bottom)
+  const yr = y0 - towerSillDrop(w) - rw;
+  if (!col0) box([a0 - rw, a0], [yr, y1 + rw], rd, rev);
+  if (!col1) box([a1, a1 + rw], [yr, y1 + rw], rd, rev);
   box([a0, a1], [y1, y1 + rw], rd, rev);
   // the wall returning beside the door, from its sill up under the window
   if (door) {
@@ -432,10 +446,31 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   }
   // a 3000XT unit's sill receptor sits on the flashing
   const under = xt ? XT.sillRec * IN : 0;
-  for (const r of besideDoor(a0, a1)) box(r, [y0 - rw, y0 - FLASH_T - under], rd, setting === "brick" ? c(COL.wash) : rev);
-  // sill flashing from the frame out past the face, with a drip
   const flash = c(COL.flashing);
   const tip = dep.face + dep.sillProud;
+  if (isTowerTcr(w)) {
+    // the stair tower's TCR-225 units (TOWER_TCR_SILL; Collin 2026-12-05): the
+    // flashing a shim joint below the receptor, falling from the room side
+    // to its drip past the face; the wall's sill return under it
+    const yb = y0 - towerSillUnder(w); // its top at the room side
+    const yt = yb - TOWER_TCR_SILL.drop * IN; // and at the tip
+    const d0 = dep.back + 0.05;
+    const drip = 0.08;
+    const prof = polyShape([
+      [d0, yb],
+      [tip, yt],
+      [tip, yt - FLASH_T - drip],
+      [tip - 0.025, yt - FLASH_T - drip],
+      [tip - 0.025, yt - FLASH_T],
+      [d0, yb - FLASH_T],
+    ]);
+    const geo = new THREE.ExtrudeGeometry(prof, { depth: a1 - a0, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(a1, 0, 0);
+    p.shapes.push({ geo, color: COL.flashing });
+    box([a0, a1], [yr, yt - FLASH_T], rd, rev);
+    return;
+  }
+  for (const r of besideDoor(a0, a1)) box(r, [y0 - rw, y0 - FLASH_T - under], rd, setting === "brick" ? c(COL.wash) : rev);
+  // sill flashing from the frame out past the face, with a drip
   // in 3D brick the top course ends exactly at the opening's bottom: lift the
   // flashing a hair so its top doesn't share that plane (Collin 2026-11-27)
   const lift = (inBrick ? FLASH_LIFT : 0) - under;

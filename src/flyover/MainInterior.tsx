@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import { H, MAIN, MAIN_BUILT_TO, TOWER_TERRACE, L5_DOUBLE_HEIGHT, MAIN_L1 as M, MAIN_L2, MAIN_L3, MAIN_L4, MAIN_L5, MAIN_L55, MAIN_E6, type MainDoor, type MainFixture, type MainFlight, type MainWall, type XZ } from "./plan";
+import { H, MAIN, MAIN_BUILT_TO, SOUTH_DECK, TOWER_TERRACE, L5_DOUBLE_HEIGHT, MAIN_L1 as M, MAIN_L2, MAIN_L3, MAIN_L4, MAIN_L5, MAIN_L55, MAIN_E6, type MainDoor, type MainFixture, type MainFlight, type MainWall, type XZ } from "./plan";
 import { BoxXYZ } from "./Massing";
 import { Concrete, prismGeo } from "./WingInterior";
 
@@ -69,6 +69,16 @@ const SLAB_L55: XZ[] = [
   [L5_DOUBLE_HEIGHT.x[1], L5_DOUBLE_HEIGHT.z[0]],
   [MAIN.x0 + IN, L5_DOUBLE_HEIGHT.z[0]],
 ];
+// Level E6's slab stops where the South Deck (Massing.tsx) is: the deck is
+// the floor there, its top at the same height, and the two together showed as
+// blotchy stripes across the deck (Collin 2026-12-05). The deck sits in the
+// slab's southeast corner, so it is notched out of the outline.
+const SLAB_E6: XZ[] = [
+  ...SLAB_UP.slice(0, 5),
+  [SOUTH_DECK.x[1], MAIN.z1 - IN],
+  [SOUTH_DECK.x[1], SOUTH_DECK.z[0]],
+  [MAIN.x0 + IN, SOUTH_DECK.z[0]],
+];
 const HOLE = M.cafeStairHole;
 // Level 5's walls, column and shaft round 501 go on up through where the
 // Level 5.5 slab would be, to meet Level 5.5's
@@ -83,7 +93,7 @@ const Slabs: React.FC = () => {
       l4: prismGeo(SLAB, H.l4 - M.slab, H.l4, MAIN_L3.l4Holes.map((h) => rect(h.x, h.z))),
       l5: prismGeo(SLAB, H.l5 - M.slab, H.l5, MAIN_L4.l5Holes.map((h) => rect(h.x, h.z))),
       l55: prismGeo(SLAB_L55, H.l55 - M.slab, H.l55, MAIN_L5.l55Holes.slice(1).map((h) => rect(h.x, h.z))),
-      e6: prismGeo(SLAB_UP, H.e6 - M.slab, H.e6, MAIN_L55.e6Holes.map((h) => rect(h.x, h.z))),
+      e6: prismGeo(SLAB_E6, H.e6 - M.slab, H.e6, MAIN_L55.e6Holes.map((h) => rect(h.x, h.z))),
     }),
     [],
   );

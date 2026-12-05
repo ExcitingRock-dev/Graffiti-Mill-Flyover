@@ -1514,6 +1514,9 @@ export type Volume = {
   // single slope only: a band along the low eave in another finish, `frac` of
   // the wall-to-wall run (the eave overhang goes with it)
   roofLow?: { look: CorrugatedLook; frac: number };
+  // side walls not built because another volume's wall stands in the same
+  // plane and covers them (two walls there flicker); corrugated skin only
+  covered?: ("a" | "b")[];
 };
 // HB's roof: red over most of it, the lower part the pale weathered steel
 // (Google Earth, Collin 2026-11-26). The split is read off the photo: an estimate.
@@ -1590,6 +1593,9 @@ export const HEAD_HOUSE: Volume[] = [
     roof: "shed",
     high: "b",
     overhang: { start: 0, end: EAVE, a: EAVE, b: 0 },
+    // its high wall (z -42.4) is the central gable's west end wall, which is
+    // taller all along it: only that one is built (Collin 2026-12-05)
+    covered: ["b"],
     x: [57.7, 75.6],
     z: [GZ.K + 3, -42.4],
     base: 77,
@@ -2369,6 +2375,12 @@ export const OBE_TCR225 = {
   bulb: 5 / 16,
   weep: [5 / 16, 5 / 32] as [number, number], // at each vertical
 };
+// The stair tower's TCR-225 windows (in; Collin 2026-12-05): each unit sits
+// on 1/4" shims, so its sill receptor stands a 1/4" joint clear of the sill
+// flashing, which runs under it from the room side out past the tower's face
+// and falls `drop` over that run to drain. Shims under the jambs and the
+// verticals, `shimLen` long; sealant closes the joint at both faces.
+export const TOWER_TCR_SILL = { shim: 1 / 4, shimLen: 4, drop: 1 / 8 };
 // OBE Reliance-TC Type I curtain wall details (in), after the 3D asset
 // library's Reliance Curtainwall - 5.2 (Reliance details H3501 head, V7501
 // jamb, V7502 intermediate vertical). Every member the same 2-1/2" x 6"

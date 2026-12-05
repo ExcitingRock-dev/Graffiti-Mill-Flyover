@@ -165,6 +165,7 @@ export const CorrugatedShed: React.FC<{ v: Volume; vent?: boolean; eastDoor?: bo
       high: "a",
       z: [-v.z[1], -v.z[0]],
       overhang: o && { ...o, a: o.b, b: o.a },
+      covered: v.covered?.map((s) => (s === "a" ? "b" : "a")),
     };
     return (
       <group scale={[1, 1, -1]}>
@@ -352,8 +353,8 @@ const ShedX: React.FC<{ v: Volume; vent?: boolean; eastDoor?: boolean }> = ({ v,
         </group>
       ) : null}
       {[
-        ...(op ? [] : [{ z: ZA, t: parts.wallTexA, h: (mono ? R : E) - B }]),
-        { z: ZB, t: parts.wallTexB, h: wallH },
+        ...(op || v.covered?.includes("a") ? [] : [{ z: ZA, t: parts.wallTexA, h: (mono ? R : E) - B }]),
+        ...(v.covered?.includes("b") ? [] : [{ z: ZB, t: parts.wallTexB, h: wallH }]),
       ].map(({ z, t, h }) =>
         h > 0 ? (
           <mesh key={z} position={[(X0 + X1) / 2, B + h / 2, z]}>
