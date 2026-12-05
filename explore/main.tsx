@@ -5,6 +5,7 @@ import { Building } from "../src/flyover/Building";
 import { loadFacadeTextures, type FacadeTextures } from "../src/flyover/useFacadeTextures";
 import { ExportGlb } from "./ExportGlb";
 import { FlyControls, VIEWS } from "./FlyControls";
+import { LEVELS, SectionCut, cutHeight, planView } from "./SectionCut";
 
 // Same look as the Remotion scene (Flyover.tsx)
 const PAPER_GROUND = "#efede7";
@@ -33,6 +34,8 @@ const HELP = [
   ["Wheel", "zoom toward the cursor"],
   ["1–" + VIEWS.length, VIEWS.map((v, i) => `${i + 1} ${v.name}`).join(" · ")],
   ["R", "reset"],
+  ["[ / ]", "floor plan down / up (buttons top right)"],
+  ["0", "whole building"],
   ["H", "hide this panel"],
 ];
 
@@ -46,12 +49,41 @@ const panel: React.CSSProperties = {
   pointerEvents: "none",
 };
 
+const levelButton = (on: boolean): React.CSSProperties => ({
+  background: on ? "#f4f1ea" : "transparent",
+  color: on ? "#1d1f22" : "#f4f1ea",
+  border: "1px solid #f4f1ea",
+  borderRadius: 4,
+  padding: "3px 8px",
+  font: "inherit",
+  cursor: "pointer",
+});
+
 const App: React.FC = () => {
   const { textures, error } = useTextures();
   const readout = useRef<HTMLDivElement>(null);
   const [help, setHelp] = useState(true);
+  // index into LEVELS of the floor plan shown, or null for the whole building
+  const [level, setLevel] = useState<number | null>(null);
+  const showLevel = (i: number | null) => {
+    setLevel(i);
+    if (i === null) return;
+    const v = planView(LEVELS[i], window.innerWidth / window.innerHeight);
+    (window as unknown as { flyTo: (p: typeof v.pos, l: typeof v.look) => void }).flyTo(v.pos, v.look);
+  };
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.code === "KeyH" && setHelp((h) => !h);
+    const k = (e: KeyboardEvent) => {
+      if (e.code === "KeyH") setHelp((h) => !h);
+      if (e.key === "0") setLevel(null);
+      if (e.key === "]" || e.key === "[") {
+        const up = e.key === "]";
+        setLevel((cur) => {
+          const next = cur === null ? (up ? 0 : LEVELS.length - 1) : Math.max(0, Math.min(LEVELS.length - 1, cur + (up ? 1 : -1)));
+          // keep the camera where it is; just move the cut
+          return next;
+        });
+      }
+    };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
@@ -77,9 +109,21 @@ const App: React.FC = () => {
         <ExportGlb>
           <Building textures={textures} />
         </ExportGlb>
+        <SectionCut cutY={level === null ? null : cutHeight(LEVELS[level])} />
         <FlyControls onReadout={(t) => readout.current && (readout.current.textContent = t)} />
       </Canvas>
       <div ref={readout} style={{ ...panel, left: 16, bottom: 16, fontVariantNumeric: "tabular-nums" }} />
+      <div style={{ ...panel, right: 16, top: 16, pointerEvents: "auto", display: "flex", gap: 4, alignItems: "center" }}>
+        <span style={{ marginRight: 6 }}>Floor plan</span>
+        {LEVELS.map((l, i) => (
+          <button key={l.name} style={levelButton(level === i)} onClick={(e) => (e.currentTarget.blur(), showLevel(i))}>
+            {l.name}
+          </button>
+        ))}
+        <button style={levelButton(level === null)} onClick={(e) => (e.currentTarget.blur(), showLevel(null))}>
+          All
+        </button>
+      </div>
       {help ? (
         <div style={{ ...panel, left: 16, top: 16, lineHeight: 1.55 }}>
           <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Graffiti Mill · Explore</div>

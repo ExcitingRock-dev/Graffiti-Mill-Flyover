@@ -32,6 +32,7 @@ import {
   ROUND_CW6,
   ROUND_W22,
   TOWER,
+  STAIR1_NORTH_DOOR,
   WEST_CONCRETE,
   WEST_L1,
   WEST_L1_SF,
@@ -342,7 +343,15 @@ export const MAIN_CORE_POCKETS = [
   westStorefrontPocket(WEST_L1_SF.u, WEST_L1_SF.y),
 ];
 export const PRECAST_POCKETS = [...pocketsOn(["WP", "NP"]), ...N_DOOR_POCKETS];
-export const TOWER_POCKETS = pocketsOn(["ET", "ST", "NT"]);
+export const TOWER_POCKETS = [
+  ...pocketsOn(["ET", "ST", "NT"]),
+  // STAIR1_NORTH_DOOR: cut through the corrugated skin behind its frame
+  {
+    x: [TOWER.x1 - HM_DOOR.frame.depth - 0.3, TOWER.x1 + 1],
+    y: [STAIR1_NORTH_DOOR.y[0] - 0.05, STAIR1_NORTH_DOOR.y[1] + 0.02],
+    z: [STAIR1_NORTH_DOOR.z[1], STAIR1_NORTH_DOOR.z[0]],
+  } as Box3,
+];
 
 // ---- frame members ---------------------------------------------------------
 // split [lo, hi] into lites of the given relative sizes with `bar` between
@@ -432,11 +441,27 @@ const localBoxToWorld = (w: WindowSpec, a: Range, y: Range, d: Range): Box3 => {
   return { x: [Math.min(p[0], q[0]), Math.max(p[0], q[0])], y, z: [Math.min(p[2], q[2]), Math.max(p[2], q[2])] };
 };
 // everything one facade builds: the brick (with its openings) and the sills
+// the columns standing through a facade's brick: on its wall line and at or
+// proud of the brick's face (a column set back behind the brick keeps it)
+const brickColumns = (f: BrickFacade): Range[] => {
+  const P = brickPlane(f.wall);
+  const line = P.face - P.out * WINDOW_WALLS[f.wall].face;
+  const pi = P.ui === 0 ? 1 : 0;
+  const ai = P.ui === 0 ? 0 : 1;
+  return PIERS.flatMap((p) => {
+    const across = p.poly.map((q) => q[pi]);
+    if (line < Math.min(...across) - 0.01 || line > Math.max(...across) + 0.01) return [];
+    if (Math.max(...across.map((v) => v * P.out)) < P.face * P.out - 0.01) return [];
+    const along = p.poly.map((q) => q[ai]);
+    const u: Range = [Math.min(...along), Math.max(...along)];
+    return overlaps(u, f.u) ? [u] : [];
+  });
+};
 export const brickFacadeParts = (f: BrickFacade) => {
   const P = brickPlane(f.wall);
   const windows = WINDOWS.filter((w) => brickFacadeOf(w) === f);
   const sillUnder = [...windows.filter((w) => w.stoneSill), ...f.infill.map((i) => infillSpec(f, i))];
-  const holes: { u: Range; y: Range }[] = [...(f.openings ?? [])];
+  const holes: { u: Range; y: Range }[] = (f.openings ?? []).map((o) => ({ u: o.u, y: o.y }));
   for (const w of windows) {
     const o = outline(w);
     if (o.kind === "rect") holes.push({ u: uSpan(w, o.a), y: o.y });
@@ -444,6 +469,10 @@ export const brickFacadeParts = (f: BrickFacade) => {
     const d = doorSpan(w);
     if (d && o.kind === "rect") holes.push({ u: uSpan(w, d.out), y: [d.y0, o.y[0]] });
   }
+  // no brick inside the columns: they are cast concrete, so the brick is laid
+  // in panels between them, its ends against their sides (Collin 2026-12-05;
+  // it ran on through them, and its cut ends flickered through their faces)
+  for (const c of brickColumns(f)) holes.push({ u: c, y: f.y });
   const sills: Box3[] = [];
   for (const w of sillUnder) {
     const s = stoneSillLocal(w);

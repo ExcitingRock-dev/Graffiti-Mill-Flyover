@@ -4,7 +4,7 @@ import { concreteTexture } from "./concrete";
 import { corrugatedTexture } from "./Sheds";
 import { Box, boxesGeometry } from "./TanBrick";
 import { worldUV } from "./uv";
-import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
+import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, OBE_TCR225 as TCR, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, TCR225_FULL, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
 import { IN, WINDOW_WALLS, brickFacadeOf, doorSpan, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
 
 // The windows from the shop drawings (WINDOWS in plan.ts, geometry in
@@ -159,9 +159,118 @@ const xtParts = (w: WindowSpec, p: Parts, o: { a: Range; y: Range }) => {
   const sd: Range = [F - IN / 2, F - IN / 8];
   const seal = c(XT.colors.sealant);
   const top = y1 + hr + j;
-  box([a0 - j, a0], [y0 - rh, top], sd, seal);
-  box([a1, a1 + j], [y0 - rh, top], sd, seal);
+  // none at a jamb that is a column's side: it would lie in the column's face
+  const [onCol0, onCol1] = jambsOnColumns(w);
+  if (!onCol0) box([a0 - j, a0], [y0 - rh, top], sd, seal);
+  if (!onCol1) box([a1, a1 + j], [y0 - rh, top], sd, seal);
   box([a0, a1], [y1 + hr, top], sd, seal);
+};
+
+// An OBE TCR-225 window wall unit in full (OBE_TCR225 in plan.ts, after the
+// 3D asset library's Window Wall in Brick; Collin 2026-12-05). Each member is
+// a glass stop at the face, a stem cut back by the glazing pocket, and the
+// tube behind; the IGU sits near the outside between wedge and fixed gaskets;
+// head and sill receptors, bulb gaskets, weeps at the verticals, sealant.
+const tcrParts = (w: WindowSpec, p: Parts, o: { a: Range; y: Range }) => {
+  const sys = WINDOW_SYSTEMS[w.sys];
+  const dep = windowDepths(w);
+  const [a0, a1] = o.a;
+  const [y0, y1] = o.y;
+  const s = sys.sight * IN;
+  const F = dep.front;
+  const B = dep.back;
+  const tf = TCR.stop * IN;
+  const gr = TCR.fixedGasket * IN;
+  const pk = TCR.pocket * IN;
+  const pkh = TCR.headPocket * IN;
+  const frame = c(COL.frame);
+  const gasket = c(XT.colors.gasket);
+  const box = (a: Range, y: Range, d: Range, color: THREE.Color) => p.boxes.push({ x: a, y, z: d, color });
+  const member = (a: Range, y: Range, ca: Range, cy: Range) => {
+    box(a, y, [F - tf, F], frame);
+    box(ca, cy, [F - gr, F - tf], frame);
+    box(a, y, [B, F - gr], frame);
+  };
+  const b = sys.border * IN; // perimeter members (the frame sheets: 3")
+  member([a0, a0 + b], [y0, y1], [a0, a0 + b - pk], [y0, y1]);
+  member([a1 - b, a1], [y0, y1], [a1 - b + pk, a1], [y0, y1]);
+  member([a0 + b, a1 - b], [y1 - b, y1], [a0 + b, a1 - b], [y1 - b + pkh, y1]);
+  member([a0 + b, a1 - b], [y0, y0 + b], [a0 + b, a1 - b], [y0, y0 + b - pk]);
+  const ga: Range = [a0 + b, a1 - b];
+  const gy: Range = [y0 + b, y1 - b];
+  const verts = mullionRanges(ga[0], ga[1], w.cols, s);
+  const hors = mullionRanges(gy[0], gy[1], [...w.rows].reverse(), s);
+  for (const m of verts) member(m, gy, [m[0] + pk, m[1] - pk], gy);
+  for (const m of hors) member(ga, m, ga, [m[0] + pk, m[1] - pk]);
+
+  // the glass, lite by lite: two panes on a spacer, wedge gaskets in front,
+  // fixed gaskets behind
+  const e = TCR.edge * IN;
+  const eh = TCR.headEdge * IN;
+  const pane = TCR.pane * IN;
+  const air = TCR.air * IN;
+  const g0 = F - TCR.glassFront * IN; // glass front face
+  const g1 = g0 - 2 * pane - air; // glass back face
+  const ws = TCR.spacer * IN;
+  const gw = TCR.gasketBand * IN;
+  const gp = TCR.gasketLip * IN;
+  const spacer = c(XT.colors.spacer);
+  const rowsY = between(gy[0], gy[1], hors);
+  for (const [l0, l1] of between(ga[0], ga[1], verts))
+    for (const [m0, m1] of rowsY) {
+      const pa: Range = [l0 - e, l1 + e];
+      const py: Range = [m0 - e, m1 + (m1 === gy[1] ? eh : e)];
+      p.panes.push({ x: pa, y: py, z: [g0 - pane, g0], color: frame });
+      p.panes.push({ x: pa, y: py, z: [g1, g1 + pane], color: frame });
+      const ad: Range = [g1 + pane, g0 - pane];
+      box([pa[0], pa[0] + ws], py, ad, spacer);
+      box([pa[1] - ws, pa[1]], py, ad, spacer);
+      box(pa, [py[0], py[0] + ws], ad, spacer);
+      box(pa, [py[1] - ws, py[1]], ad, spacer);
+      for (const d of [[g0, F - tf], [F - gr, g1]] as Range[]) {
+        box([l0 - gw, l0 + gp], [m0 - gw, m1 + gw], d, gasket);
+        box([l1 - gp, l1 + gw], [m0 - gw, m1 + gw], d, gasket);
+        box([l0, l1], [m0 - gw, m0 + gp], d, gasket);
+        box([l0, l1], [m1 - gp, m1 + gw], d, gasket);
+      }
+    }
+
+  // receptors: the head's top plate with legs lapping the frame front and
+  // back, closed with bulb gaskets; the sill's full-depth tray, its room-side
+  // leg turned up
+  const rt = TCR.recT * IN;
+  const rh = TCR.sillRec * IN;
+  const hr = TCR.headRec * IN;
+  const lap = TCR.lap * IN;
+  const hz0 = y1 - TCR.legDown * IN;
+  box([a0, a1], [y1 + hr - rt, y1 + hr], [B - lap, F + lap], frame);
+  box([a0, a1], [hz0, y1 + hr], [F + lap - rt, F + lap], frame);
+  box([a0, a1], [hz0, y1 + hr], [B - lap, B - lap + rt], frame);
+  const bulb = TCR.bulb * IN;
+  box([a0, a1], [hz0 + IN / 16, hz0 + IN / 16 + bulb], [F, F + lap - rt], gasket);
+  box([a0, a1], [hz0 + IN / 16, hz0 + IN / 16 + bulb], [B - lap + rt, B], gasket);
+  box([a0, a1], [y0 - rh, y0], [B - rt, F], frame);
+  box([a0, a1], [y0, y0 + TCR.recUp * IN], [B - rt, B], frame);
+  // weep holes in the sill receptor's face at each vertical
+  const [wa, wh] = TCR.weep.map((v) => v * IN);
+  for (const m of verts) {
+    const mc = (m[0] + m[1]) / 2;
+    box([mc - wa / 2, mc + wa / 2], [y0 - rh / 2 - wh / 2, y0 - rh / 2 + wh / 2], [F, F + 0.002], gasket);
+  }
+  // sealant joints at the outside and inside faces, all round
+  const jj = TCR.jambJoint * IN;
+  const jh = TCR.joint * IN;
+  const seal = c(XT.colors.sealant);
+  const bot = y0 - rh - jh;
+  const top = y1 + hr + jh;
+  const [onCol0, onCol1] = jambsOnColumns(w);
+  for (const d of [[F - IN / 2, F - IN / 16], [B + IN / 16, B + IN / 2]] as Range[]) {
+    if (!onCol0) box([a0 - jj, a0], [bot, top], d, seal);
+    if (!onCol1) box([a1, a1 + jj], [bot, top], d, seal);
+    box([a0, a1], [bot, y0 - rh], d, seal);
+  }
+  box([a0, a1], [y1 + hr, top], [F - IN / 4, F + (3 / 16) * IN], seal);
+  box([a0, a1], [y1 + hr, top], [B + IN / 16, B + IN / 2], seal);
 };
 
 const rectParts = (w: WindowSpec, p: Parts) => {
@@ -188,7 +297,10 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   // 2026-12-03: the default for Series 3000XT), unless it carries a door or
   // solid panels, which the simple frame below handles
   const xt = w.sys === "SF" && !door && !w.panelRows;
+  // TCR-225 units listed in TCR225_FULL are the asset library's model too
+  const tcr = w.sys === "WW" && !door && !w.panelRows && TCR225_FULL.has(w.tag);
   if (xt) xtParts(w, p, o);
+  else if (tcr) tcrParts(w, p, o);
   else {
   // perimeter
   box([a0, a0 + b], [y0, y1], fd, frame);

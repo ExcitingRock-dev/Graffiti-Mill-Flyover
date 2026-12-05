@@ -1265,7 +1265,7 @@ const SouthDeck: React.FC = () => {
           [EAST_DOOR_BAY.x[0], z1],
           [x0, z1],
         ]}
-        y0={d.y - 1.2}
+        y0={d.y - d.slab}
         y1={d.y}
         color={C.deck}
       />

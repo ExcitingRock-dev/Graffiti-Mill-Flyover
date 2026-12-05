@@ -22,6 +22,8 @@ import {
   WEST_L3,
   WEST_HM_DOORS,
   EAST_HM_DOOR,
+  STAIR1_NORTH_DOOR,
+  TOWER,
   WING_WEST,
   WING_ROOF,
   NEW_PRECAST,
@@ -194,10 +196,10 @@ const HMDoor: React.FC<HMDoorProps> = ({ u: [u0, u1], y: [y0, head], hinge, core
       {fg ? (
         <>
           {/* full glass leaf: stiles, rails, the lite between */}
-          <BoxXYZ x={leafX} y={leaf.y} z={[leaf.z[0], leaf.z[0] + fg.stile]} color={D.color} lineColor="#3a3a3a" />
-          <BoxXYZ x={leafX} y={leaf.y} z={[leaf.z[1] - fg.stile, leaf.z[1]]} color={D.color} lineColor="#3a3a3a" />
-          <BoxXYZ x={leafX} y={[leaf.y[1] - fg.top, leaf.y[1]]} z={[leaf.z[0] + fg.stile, leaf.z[1] - fg.stile]} color={D.color} lineColor="#3a3a3a" />
-          <BoxXYZ x={leafX} y={[leaf.y[0], leaf.y[0] + fg.bottom]} z={[leaf.z[0] + fg.stile, leaf.z[1] - fg.stile]} color={D.color} lineColor="#3a3a3a" />
+          <BoxXYZ x={leafX} y={leaf.y} z={[leaf.z[0], leaf.z[0] + fg.stile]} color={D.color} lineColor={D.edge} />
+          <BoxXYZ x={leafX} y={leaf.y} z={[leaf.z[1] - fg.stile, leaf.z[1]]} color={D.color} lineColor={D.edge} />
+          <BoxXYZ x={leafX} y={[leaf.y[1] - fg.top, leaf.y[1]]} z={[leaf.z[0] + fg.stile, leaf.z[1] - fg.stile]} color={D.color} lineColor={D.edge} />
+          <BoxXYZ x={leafX} y={[leaf.y[0], leaf.y[0] + fg.bottom]} z={[leaf.z[0] + fg.stile, leaf.z[1] - fg.stile]} color={D.color} lineColor={D.edge} />
           <Glass
             x={[(leafX[0] + leafX[1]) / 2 - 0.02, (leafX[0] + leafX[1]) / 2 + 0.02]}
             y={[leaf.y[0] + fg.bottom, leaf.y[1] - fg.top]}
@@ -206,7 +208,7 @@ const HMDoor: React.FC<HMDoorProps> = ({ u: [u0, u1], y: [y0, head], hinge, core
         </>
       ) : (
         /* solid leaf, set back in the frame */
-        <BoxXYZ x={leafX} y={leaf.y} z={leaf.z} color={D.color} lineColor="#3a3a3a" />
+        <BoxXYZ x={leafX} y={leaf.y} z={leaf.z} color={D.color} lineColor={D.edge} />
       )}
       {/* hinge knuckles at the hinge jamb (inside on an in-swinging door) */}
       {swing === "out" && D.hinge.at.map((h) => (
@@ -587,6 +589,20 @@ const NorthPrecastDoors: React.FC = () => {
   );
 };
 
+// STAIR1_NORTH_DOOR on the Stair 1 tower's north face (outside +x): HMDoor
+// turned half round like NorthPrecastDoors, its frame flush with the
+// corrugated skin (cut back behind it, TOWER_POCKETS)
+const Stair1NorthDoor: React.FC = () => (
+  <group rotation={[0, Math.PI, 0]}>
+    <HMDoor
+      u={[-STAIR1_NORTH_DOOR.z[0], -STAIR1_NORTH_DOOR.z[1]]}
+      y={STAIR1_NORTH_DOOR.y}
+      hinge={STAIR1_NORTH_DOOR.hinge}
+      core={-TOWER.x1 + DRAWING_PROUD}
+    />
+  </group>
+);
+
 export const SouthInfill: React.FC = () => (
   <group>
     {/* Level 4: overhead door to the column, down beside door 400 to a
@@ -626,5 +642,6 @@ export const SouthInfill: React.FC = () => (
     <WestHMDoors />
     <EastHMDoor />
     <NorthPrecastDoors />
+    <Stair1NorthDoor />
   </group>
 );

@@ -166,6 +166,17 @@ export const TOWER = {
   ridge: 99.2,
 };
 
+// Level 1 door into the Stair 1 tower on its north face (TOWER.x1, outside
+// +x; Collin 2026-12-05, per the floor plans): a typical HM door (HM_DOOR,
+// 3'-0" x 7'-0" leaf in its 2" frame), A910 type Flush (a solid flush leaf, no
+// glass), right hand reverse (hinged on the right seen from outside, out-
+// swinging). z: where Collin marked it on the model
+export const STAIR1_NORTH_DOOR = {
+  z: [-1.23, -1.23 - (3 + 4 / 12)] as [number, number], // frame outside to outside
+  y: [0, 7 + 2 / 12] as [number, number],
+  hinge: "right" as const,
+};
+
 // Open observation level in the tower, Level 3 -> Level 4 (403 true east,
 // 402 true south, 3/G160). Open on the south, east and north sides; the back
 // is the building's east wall with a door in. Mesh guard on the three open
@@ -1601,6 +1612,7 @@ export const SOUTH_DECK = {
   x: [GX.g2, 55.3] as [number, number],
   z: [-42.4, GZ.B] as [number, number],
   y: H.e6,
+  slab: 1.2, // deck slab thickness, deeper than the 10" interior slabs
   curbTop: DECK_CURB_TOP,
   curbThick: 0.67,
   railTop: 73.5,
@@ -2239,6 +2251,38 @@ export const OBE_3000XT = {
   colors: { gasket: "#0c0c0d", spacer: "#9a9c9e", sealant: "#3c3c3e" },
   paneOpacity: 0.12, // each pane; the two read about like one clear lite
 };
+// OBE TCR-225 window wall details (in), after the 3D asset library's Window
+// Wall in Brick (OBE H2101 head, H2106 intermediate, H2108 sill, V2101 jamb,
+// V2104 vertical). Outside glazed: a glass stop at the face, wedge gaskets,
+// the 1" IGU from 1/2" to 1-1/2" back, fixed gaskets, then the tube to the
+// inside face (Collin 2026-12-05)
+export const OBE_TCR225 = {
+  stop: 3 / 8, // TWW-302 glass stop, the front of every member
+  glassFront: 1 / 2, // glass's front face behind the frame's face
+  pane: 1 / 4,
+  air: 1 / 2,
+  fixedGasket: 1.75, // back of the GP-103 fixed gasket; the tube starts here
+  pocket: 1 / 2, // glazing pocket at jambs, verticals, sill and intermediates
+  headPocket: 1.0625, // deeper at the head, so the glass can be lifted in
+  edge: 7 / 16, // glass edge past the sightline
+  headEdge: 1,
+  gasketBand: 3 / 8,
+  gasketLip: 1 / 16,
+  spacer: 3 / 8,
+  jambJoint: 5 / 8,
+  joint: 1 / 2, // head and sill
+  sillRec: 1 / 2, // TWW-511
+  headRec: 1, // TWW-516
+  recT: 1 / 8,
+  lap: 1 / 4, // head receptor legs outside the frame, front and back
+  legDown: 1.25, // how far the head receptor's legs reach down the frame
+  recUp: 2.125, // the sill receptor's room-side leg
+  bulb: 5 / 16,
+  weep: [5 / 16, 5 / 32] as [number, number], // at each vertical
+};
+// TCR-225 windows built as the asset library's model in full (Windows.tsx
+// tcrParts); the rest keep the simple frame for now
+export const TCR225_FULL = new Set(["WW5"]);
 export const WINDOW_COLORS = {
   frame: "#1b1b1d", // black anodized
   glass: "#f2c48a", // the drawing windows' warm glass
@@ -2260,6 +2304,11 @@ export const ROUND_W22 = { d: 35, dlo: 30 };
 export const RAKED_W6 = { angle: 28.61, along: 180.375, end: 26.625 };
 
 const eq = (n: number) => Array.from({ length: n }, () => 1);
+// W12's lites (in): the door's two lites and the mullion between them make a
+// 36-1/4" opening for a 3'-0" leaf; the other ten share what's left of the
+// 205" inside the SF border, 11 mullions at 2"
+const W12_DOOR_LITE = (36.25 - 2) / 2; // 17-1/8"
+const W12_LITE = (209.5 - 2 * 2.25 - 11 * 2 - 2 * W12_DOOR_LITE) / 10; // 14-7/8"
 const TREEBOX_SILL = H.l2 + TREE_BOX.frameAt; // 4'-6" over Level 2 (Collin 2026-11-29)
 const TREEBOX_H = TREE_BOX.storefrontH * 12; // 4'-8" (A638)
 // A402 grid K to G, Level 4 (Collin 2026-11-28): an existing full-width
@@ -2284,7 +2333,10 @@ export const CORRUGATED_INFILL = {
 // cylindrical lock with the Rhodes lever, 626 (satin chrome). Lever sizes from
 // ND Rhodes 626 listings: ~4 7/8" long, ~2 15/16" off the door, ~3 3/16" rose.
 export const HM_DOOR = {
-  color: "#1b1b1b",
+  // matte black, softened so the leaf, frame and hardware read in 3D, with
+  // darker edge lines (Collin 2026-12-05: the default for HM doors)
+  color: "#4a4a4e",
+  edge: "#121213",
   frame: { face: 2 / 12, depth: 4.5 / 12 },
   leaf: { t: 1.75 / 12, set: 0.5 / 12, clear: 1 / 8 / 12, undercut: 0.005 }, // the leaf down to the sill (Collin 2026-11-28)
   hinge: { h: 4.5 / 12, w: 0.6 / 12, at: [0.9, 3.6, 6.3] },
@@ -2493,12 +2545,14 @@ export const WINDOWS: WindowSpec[] = [
   // WW22 / WW18: the elevation draws one row, the frame sheets two rows and
   // 101" / 104" tall; the head stays where drawn (49.57), the frame runs down
   { tag: "WW22", wall: "E", u: 92.27, y0: 49.57 - 101 / 12, w: 108, h: 101, cols: [50.625, 50.625], rows: [60.875, 31.875], sys: "WW" },
-  { tag: "WW16", wall: "E", u: 92.3, y0: 30.8, w: 108, h: 56, cols: eq(7), rows: eq(4), sys: "WW" },
+  // WW16 / WW17 / W12: three rows of near-square lites, not four (Collin
+  // 2026-12-05). WW lites 15.17" tall: WW16 6 x 15.13" wide, WW17 12 x 15.69"
+  { tag: "WW16", wall: "E", u: 92.3, y0: 30.8, w: 108, h: 56, cols: eq(6), rows: eq(3), sys: "WW" },
   { tag: "W24", wall: "E", u: 92.31, y0: 4.62, w: 107.5, h: 54.5, cols: [50.75, 50.75], rows: [50], sys: "SF", stoneSill: true },
   // grid 7-9
   { tag: "CW5", wall: "E", u: 107.7, y0: 54.37, w: 218, h: 155, cols: [67, 74, 67], rows: [60.5, 87], sys: "CW" },
   { tag: "WW18", wall: "E", u: 107.7, y0: 49.57 - 104 / 12, w: 214, h: 104, cols: [65.5, 74, 65.5], rows: [63.875, 31.875], sys: "WW" },
-  { tag: "WW17", wall: "E", u: 107.67, y0: 30.8, w: 219, h: 56, cols: eq(15), rows: [10.875, 10.75, 10.75, 10.875], sys: "WW", stoneSill: true },
+  { tag: "WW17", wall: "E", u: 107.67, y0: 30.8, w: 219, h: 56, cols: eq(12), rows: eq(3), sys: "WW", stoneSill: true },
   { tag: "W25", wall: "E", u: 107.7, y0: 16.87, w: 218.5, h: 54.5, cols: [68.25, 74, 68.25], rows: [50], sys: "SF", stoneSill: true },
   { tag: "W25", wall: "E", u: 107.7, y0: 4.62, w: 218.5, h: 54.5, cols: [68.25, 74, 68.25], rows: [50], sys: "SF", stoneSill: true },
   // wing, grid 9-10 (its straight part, on grid B)
@@ -2569,8 +2623,11 @@ export const WINDOWS: WindowSpec[] = [
   // WW5 / W18: the elevation draws ~148" and a door / lite beside them; they
   // run column face to column face, ~191" (Collin 2026-11-27; the frame
   // sheets say ~193")
-  { tag: "WW5", wall: "S", u: -52.05, y0: 27.9, w: 191, h: 90, cols: eq(17), rows: eq(6), sys: "WW" },
-  { tag: "W18", wall: "S", u: -52.05, y0: 16.53, w: 191, h: 59.5, cols: eq(17), rows: eq(4), sys: "SF" },
+  // WW5 / W18: bigger near-square lites like WW16 / WW17 / W12 (Collin
+  // 2026-12-05). W18 (3000XT) 10 x 3 at 16.85" x 17"; WW5 (TCR-225) on the
+  // same 10 columns, 5 rows: 16.48" x 15"
+  { tag: "WW5", wall: "S", u: -52.05, y0: 27.9, w: 191, h: 90, cols: eq(10), rows: eq(5), sys: "WW" },
+  { tag: "W18", wall: "S", u: -52.05, y0: 16.53, w: 191, h: 59.5, cols: eq(10), rows: eq(3), sys: "SF" },
   // Level 4 glazed overhead door, grid K-G: runs down to the CMU sill (the
   // drawing's gray bottom panel is a glazed section too, Collin 2026-11-27)
   { tag: "OHD", wall: "S", u: SOUTH_L4.ohd.u, y0: SOUTH_L4.ohd.y[0], w: SOUTH_L4.ohd.w, h: SOUTH_L4.ohd.h, cols: eq(2), rows: eq(6), sys: "WW" },
@@ -2611,9 +2668,11 @@ export const WINDOWS: WindowSpec[] = [
     { tag: "CW2", wall: "N", u, y0: 54.5, w: 209, h: 155, cols: [54, 91, 54], rows: [60.5, 87], sys: "CW" },
     { tag: "WW13", wall: "N", u, y0: 42.14, w: 210, h: 90, cols: [63.5, 74, 63.5], rows: [60.875, 20.875], sys: "WW" },
   ]),
-  // W12 (missing from the shop set; Collin 2026-11-30): four equal rows, and
-  // a door onto the wing roof in lites 4-6 from the left, its head the lowest
-  // horizontal (8'-0" off the roof deck), left hand reverse
+  // W12 (missing from the shop set; Collin 2026-11-30): a door onto the wing
+  // roof, its head the lowest horizontal (8'-0" off the roof deck), left hand
+  // reverse. Three rows of near-square lites (Collin 2026-12-05): 15.83" tall,
+  // 12 columns; the door takes lites 4-5 from the left, widened to a 3'-0"
+  // leaf (W12_DOOR_LITE), the other ten narrowed to match (W12_LITE)
   {
     tag: "W12",
     wall: "N",
@@ -2621,10 +2680,10 @@ export const WINDOWS: WindowSpec[] = [
     y0: 30.86,
     w: 209.5,
     h: 56,
-    cols: eq(14),
-    rows: eq(4),
+    cols: [...Array(3).fill(W12_LITE), W12_DOOR_LITE, W12_DOOR_LITE, ...Array(7).fill(W12_LITE)],
+    rows: eq(3),
     sys: "SF",
-    door: { lites: [3, 5], y0: WING_ROOF.y, hinge: "left" },
+    door: { lites: [3, 4], y0: WING_ROOF.y, hinge: "left" },
   },
   // (no window between doors 350 and ST4-3B on the New Precast Structure's
   // north face: it looked into Stair 4, whose enclosure has to stay closed
