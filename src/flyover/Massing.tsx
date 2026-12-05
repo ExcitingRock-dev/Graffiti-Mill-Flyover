@@ -16,6 +16,7 @@ import { MainInterior } from "./MainInterior";
 import { worldUV } from "./uv";
 import { subtractAll, subtractBox } from "./boxes";
 import { slabOnPan, TowerWall, TOWER_WALL_DEPTH } from "./TowerWall";
+import { corrugatedSheet } from "./corrugated";
 import { FishbowlCurtainWall } from "./FishbowlCurtainWall";
 import {
   EAST_ROOF_EDGE,
@@ -1559,13 +1560,16 @@ const NorthWestWall: React.FC = () => {
   const top = WEST_ROOF_EDGE.y[0];
   const back: [number, number] = [w.z, w.z + 0.2]; // wall thickness shown, to the core face
   const x: [number, number] = [w.endJamb[1], GX.g9];
+  // the infill as real corrugated steel (corrugated.ts): crests at the
+  // recess, ribs vertical, the wall's outside toward -z
   const infill = useMemo(
     () =>
-      w.bays.map(([x0, x1], i) => ({
-        x0,
-        x1,
-        tex: corrugatedTexture(x1 - x0, w.head - w.sill.top, 40 + i, "newDark"),
-      })),
+      corrugatedSheet(
+        w.bays.map(([x0, x1]) => ({ u: [x0, x1] as [number, number], y: [w.sill.top, w.head] as [number, number] })),
+        w.corrugation,
+        (u, y, n) => [u, y, w.z + w.infillRecess + n],
+        (nu, nn) => [nu, 0, nn],
+      ),
     [w],
   );
   return (
@@ -1582,16 +1586,9 @@ const NorthWestWall: React.FC = () => {
       {w.bays.map(([x0, x1], i) => (
         <BoxXYZ key={"sill" + i} x={[x0, x1]} y={[w.brickTop, w.sill.top]} z={[w.z - w.sill.proud, w.z + 0.2]} color={w.sill.color} />
       ))}
-      {infill.map((b, i) => (
-        <mesh
-          key={"infill" + i}
-          position={[(b.x0 + b.x1) / 2, (w.sill.top + w.head) / 2, w.z + w.infillRecess]}
-          rotation={[0, Math.PI, 0]}
-        >
-          <planeGeometry args={[b.x1 - b.x0, w.head - w.sill.top]} />
-          <meshLambertMaterial map={b.tex} />
-        </mesh>
-      ))}
+      <mesh geometry={infill}>
+        <meshLambertMaterial color={w.infillColor} side={THREE.DoubleSide} />
+      </mesh>
     </group>
   );
 };

@@ -29,7 +29,7 @@ import {
   WING_INTERIOR,
 } from "./plan";
 import { Box, TanBrickWall, TanBrickWallSpec, boxesGeometry, rngFrom, tanBrickShade } from "./TanBrick";
-import { DRAWING_PROUD, brickFacadeParts } from "./windowGeometry";
+import { DRAWING_PROUD, brickFacadeParts, brickSillDrop } from "./windowGeometry";
 import { BoxXYZ } from "./Massing";
 import { CorrugatedInfill, SouthInfill } from "./SouthInfill";
 import { concreteBumpTexture, concreteTexture } from "./concrete";
@@ -182,7 +182,7 @@ const WingWallBrick: React.FC<{
     // the windows: their outlines, centered on u
     const wins: Hole[] = WALL_WINDOWS.map((w) => {
       const c = uToS(w.u), h = w.w / 24;
-      return { u: [c - h, c + h] as Range, y: [w.y0, w.y0 + w.h / 12] as Range };
+      return { u: [c - h, c + h] as Range, y: [w.y0 - brickSillDrop(w), w.y0 + w.h / 12] as Range };
     });
     const gapHoles: Hole[] = gaps.map((g) => ({ u: g, y: [WING_ROOF.y, WING_ROOF.cap] }));
     // stone sills (STONE_SILL) under the windows that have one: past each
@@ -325,7 +325,7 @@ const WW_BLOCKS: TanBrickWallSpec[] = (() => {
   const door = { u: wwSpan(WEST_HM_DOORS.d102a.u), y: [FINISH_GRADE, WEST_HM_DOORS.d102a.y[1]] as Range };
   const wins = WINDOWS.filter((w) => w.wall === "WW").map((w) => {
     const c = wwS(w.u), h = w.w / 24;
-    return { u: [c - h, c + h] as Range, y: [w.y0, w.y0 + w.h / 12] as Range };
+    return { u: [c - h, c + h] as Range, y: [w.y0 - brickSillDrop(w), w.y0 + w.h / 12] as Range };
   });
   return [
     {

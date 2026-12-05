@@ -31,6 +31,7 @@ import {
   RAKED_W6,
   ROUND_CW6,
   ROUND_W22,
+  OBE_3000XT,
   TOWER,
   STAIR1_NORTH_DOOR,
   WEST_CONCRETE,
@@ -50,6 +51,20 @@ import {
 
 type Range = [number, number];
 export type Box3 = { x: Range; y: Range; z: Range };
+
+// sill flashing under a window (Windows.tsx): its thickness, and the hair it
+// is lifted so its faces never share a plane with the brick
+export const FLASH_T = 0.05;
+export const FLASH_LIFT = 0.01;
+// a 3000XT unit built in full (Windows.tsx xtParts): its 1/2" sill receptor
+// sits on the flashing, so the flashing drops 1/2" below the opening
+export const isXtUnit = (w: WindowSpec) => w.sys === "SF" && !w.door && !w.panelRows;
+// how far below the opening the 3D brick stops (ft): under a 3000XT unit,
+// at the flashing's underside, so the flashing and receptor sit on the top
+// course as in 4/A933 (Collin 2026-12-05: the top course ran up through
+// them and hid the flashing); under anything else, at the opening
+export const brickSillDrop = (w: WindowSpec) =>
+  w.stoneSill || !isXtUnit(w) ? 0 : OBE_3000XT.sillRec / 12 + FLASH_T - FLASH_LIFT + 0.005;
 
 // the facade drawings float this far proud of the wall line (Building.tsx)
 export const DRAWING_PROUD = 0.15;
@@ -464,7 +479,7 @@ export const brickFacadeParts = (f: BrickFacade) => {
   const holes: { u: Range; y: Range }[] = (f.openings ?? []).map((o) => ({ u: o.u, y: o.y }));
   for (const w of windows) {
     const o = outline(w);
-    if (o.kind === "rect") holes.push({ u: uSpan(w, o.a), y: o.y });
+    if (o.kind === "rect") holes.push({ u: uSpan(w, o.a), y: [o.y[0] - brickSillDrop(w), o.y[1]] });
     // a door in its bottom row runs down below it (WindowSpec.door)
     const d = doorSpan(w);
     if (d && o.kind === "rect") holes.push({ u: uSpan(w, d.out), y: [d.y0, o.y[0]] });

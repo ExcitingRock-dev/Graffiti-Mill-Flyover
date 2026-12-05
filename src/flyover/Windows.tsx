@@ -2,10 +2,11 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import { concreteTexture } from "./concrete";
 import { corrugatedTexture } from "./Sheds";
+import { relianceFrame } from "./reliance";
 import { Box, boxesGeometry } from "./TanBrick";
 import { worldUV } from "./uv";
-import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, OBE_TCR225 as TCR, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
-import { IN, WINDOW_WALLS, brickFacadeOf, doorSpan, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
+import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, OBE_RELIANCE as RELIANCE, OBE_TCR225 as TCR, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
+import { FLASH_LIFT, FLASH_T, IN, WINDOW_WALLS, brickFacadeOf, isXtUnit, doorSpan, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
 
 // The windows from the shop drawings (WINDOWS in plan.ts, geometry in
 // windowGeometry.ts), as real 3D units: black anodized frames and mullions at their
@@ -28,8 +29,6 @@ const REVEAL: Record<string, string> = {
 const REVEAL_W: Record<string, number> = { brick: 0.25, precast: 0.05, tower: 0.05, concrete: 0.25 };
 // walls whose 3D face stands in front of the returns (keep them a hair behind it)
 const behindFace = (setting: string) => setting === "brick" || setting === "concrete";
-const FLASH_T = 0.05;
-const FLASH_LIFT = 0.01;
 
 // per-window glass tone, like the drawings' lites (0.82 - 1.0)
 const glassTone = (i: number) => 0.84 + (((i * 2654435761) >>> 0) % 1000) / 1000 * 0.16;
@@ -273,6 +272,47 @@ const tcrParts = (w: WindowSpec, p: Parts, o: { a: Range; y: Range }) => {
   box([a0, a1], [y1 + hr, top], [B + IN / 16, B + IN / 2], seal);
 };
 
+// An OBE Reliance curtain wall unit in full (every CW-tagged window; Collin
+// 2026-12-05: "use the Reliance Curtainwall - 5.2 asset for all curtainwall
+// frames"): the shared Reliance frame (reliance.ts), its caps in the window's
+// front plane (4-7/8" behind the brick, the asset's backup face), on 3/8"
+// joints: backer rod and sealant at the outside face, sealant at the inside.
+// The sill sits on the flashing (rectParts), as the other units do.
+const cwParts = (w: WindowSpec, p: Parts, o: { a: Range; y: Range }) => {
+  const dep = windowDepths(w);
+  const F = dep.front;
+  const B = dep.back;
+  const [a0, a1] = o.a;
+  const [y0, y1] = o.y;
+  const s = WINDOW_SYSTEMS[w.sys].sight * IN;
+  const ga: Range = [a0 + s, a1 - s];
+  const gy: Range = [y0 + s, y1 - s];
+  const verts = mullionRanges(ga[0], ga[1], w.cols, s);
+  const hors = mullionRanges(gy[0], gy[1], [...w.rows].reverse(), s);
+  const frame = c(COL.frame);
+  // depth from the cover face -> the unit's local z (out is +z)
+  const dz = (d: Range): Range => [F - d[1], F - d[0]];
+  relianceFrame(
+    {
+      box: (a, y, d, color) => p.boxes.push({ x: a, y, z: dz(d), color }),
+      pane: (a, y, d) => p.panes.push({ x: a, y, z: dz(d), color: frame }),
+    },
+    o.a,
+    o.y,
+    verts,
+    hors,
+  );
+  const jj = RELIANCE.brickJoint * IN;
+  const seal = c(XT.colors.sealant);
+  const box = (a: Range, y: Range, d: Range) => p.boxes.push({ x: a, y, z: d, color: seal });
+  const [onCol0, onCol1] = jambsOnColumns(w);
+  for (const d of [[F - IN / 2, F - IN / 16], [B - jj, B + jj]] as Range[]) {
+    if (!onCol0) box([a0 - jj, a0], [y0, y1 + jj], d);
+    if (!onCol1) box([a1, a1 + jj], [y0, y1 + jj], d);
+    box([a0, a1], [y1, y1 + jj], d);
+  }
+};
+
 const rectParts = (w: WindowSpec, p: Parts) => {
   const sys = WINDOW_SYSTEMS[w.sys];
   const dep = windowDepths(w);
@@ -296,13 +336,17 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   // every 3000XT unit is the asset library's model in full (xtParts; Collin
   // 2026-12-03: the default for Series 3000XT), unless it carries a door or
   // solid panels, which the simple frame below handles
-  const xt = w.sys === "SF" && !door && !w.panelRows;
+  const xt = isXtUnit(w);
   // and every TCR-225 window (tagged WW) is the asset library's model in full
   // too (tcrParts; Collin 2026-12-05: the default for TCR-225), on the same
   // terms; the overhead doors framed in the WW system keep the simple frame
   const tcr = w.sys === "WW" && w.tag.startsWith("WW") && !door && !w.panelRows;
+  // and every Reliance curtain wall (tagged CW) is the asset library's
+  // Reliance Curtainwall - 5.2 frame (cwParts; Collin 2026-12-05), same terms
+  const cw = w.sys === "CW" && w.tag.startsWith("CW") && !door && !w.panelRows;
   if (xt) xtParts(w, p, o);
   else if (tcr) tcrParts(w, p, o);
+  else if (cw) cwParts(w, p, o);
   else {
   // perimeter
   box([a0, a0 + b], [y0, y1], fd, frame);

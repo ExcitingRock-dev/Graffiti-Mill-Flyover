@@ -132,6 +132,11 @@ export const NORTH_WEST_WALL = {
   brickSeed: 23, // 3D tan brick below the sill, between the columns (Collin 2026-11-27)
   head: 67.0,
   infillRecess: 1 / 12,
+  // the infill in real 3D corrugated steel (Collin 2026-12-05: "make this a
+  // 3D corrugated steel texture"): the tower panel's profile, 7/8" deep at a
+  // 3" pitch, ribs vertical, in the dark panel's color (the newDark look)
+  corrugation: { depth: 7 / 8, pitch: 3, steps: 12 },
+  infillColor: "#585754",
   columns: [
     { name: "north block west, NW corner", x: [GX.g9 - 1.4, GX.g9] as [number, number] },
     { name: "north block west, grid 7", x: [96.66, 98.5] as [number, number] },
@@ -2384,7 +2389,8 @@ export const OBE_RELIANCE = {
   gasketBand: 3 / 8,
   gasketLip: 1 / 16,
   spacer: 3 / 8,
-  joint: 1 / 2, // shim, backer rod and sealant all round the perimeter
+  joint: 1 / 2, // shim, backer rod and sealant all round the perimeter (the Fish-Bowl)
+  brickJoint: 3 / 8, // in a masonry opening (3/A933, the asset's wall assembly)
   weep: { w: 5 / 16, h: 1 / 8, fromEnd: 3 },
 };
 // The Fish-Bowl's curtain walls (Collin 2026-12-05): the open level's south,
