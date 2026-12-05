@@ -2280,9 +2280,6 @@ export const OBE_TCR225 = {
   bulb: 5 / 16,
   weep: [5 / 16, 5 / 32] as [number, number], // at each vertical
 };
-// TCR-225 windows built as the asset library's model in full (Windows.tsx
-// tcrParts); the rest keep the simple frame for now
-export const TCR225_FULL = new Set(["WW5"]);
 export const WINDOW_COLORS = {
   frame: "#1b1b1d", // black anodized
   glass: "#f2c48a", // the drawing windows' warm glass

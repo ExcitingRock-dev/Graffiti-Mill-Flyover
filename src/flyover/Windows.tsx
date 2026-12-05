@@ -4,7 +4,7 @@ import { concreteTexture } from "./concrete";
 import { corrugatedTexture } from "./Sheds";
 import { Box, boxesGeometry } from "./TanBrick";
 import { worldUV } from "./uv";
-import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, OBE_TCR225 as TCR, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, TCR225_FULL, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
+import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, OBE_TCR225 as TCR, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
 import { IN, WINDOW_WALLS, brickFacadeOf, doorSpan, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
 
 // The windows from the shop drawings (WINDOWS in plan.ts, geometry in
@@ -297,8 +297,10 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   // 2026-12-03: the default for Series 3000XT), unless it carries a door or
   // solid panels, which the simple frame below handles
   const xt = w.sys === "SF" && !door && !w.panelRows;
-  // TCR-225 units listed in TCR225_FULL are the asset library's model too
-  const tcr = w.sys === "WW" && !door && !w.panelRows && TCR225_FULL.has(w.tag);
+  // and every TCR-225 window (tagged WW) is the asset library's model in full
+  // too (tcrParts; Collin 2026-12-05: the default for TCR-225), on the same
+  // terms; the overhead doors framed in the WW system keep the simple frame
+  const tcr = w.sys === "WW" && w.tag.startsWith("WW") && !door && !w.panelRows;
   if (xt) xtParts(w, p, o);
   else if (tcr) tcrParts(w, p, o);
   else {
