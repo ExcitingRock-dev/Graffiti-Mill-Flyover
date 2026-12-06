@@ -208,8 +208,10 @@ export const TOWER_OPEN = {
   // face of the I-beam it meets; where two cross, one passes in front of the
   // other (the south-low -> north-high one in front, on the east face)
   brace: 2 / 12,
-  // door from the building: position along x is an estimate (not dimensioned)
-  door: { x: [72.5, 76] as [number, number], h: 7.5 },
+  // the opening from the building: ~4'-0" in the brick wall north of grid 5,
+  // right under doors ST1-4 and ST1-5 (Collin 2026-12-05, per 4/A722 and
+  // A102 Level 3; measured, not dimensioned). The plans draw no door leaf.
+  door: { x: [81.3, 85.2] as [number, number], h: 7.5 },
 };
 
 // The Stair 1 tower's walls in 3D (Collin 2026-12-05), from A632 1/ & 2/
@@ -279,6 +281,61 @@ export const TOWER_FLOOR = {
   rib: { depth: 2, pitch: 12, low: 4.5, high: 4.5 }, // low = flat on the beams
   panT: 1 / 16, // drawn a little heavier than the real gauge so it reads
   beam: { d: 12.22 / 12, bf: 6.49 / 12, tf: 0.38 / 12, tw: 0.23 / 12 },
+};
+
+// Stair 1 inside the tower (Collin 2026-12-05: "build as drawn", A721
+// sections 1-4 and the A722 plans, measured at 36 px/ft and anchored on grids
+// 5/6 and the tower's east face). It is a square stair around an open well:
+// a run on each side and a landing in each corner, with 11" treads.
+// Corners: SW / NW are on the building side (small z), at the south (small x)
+// and north ends. A story lists its runs' riser counts in walking order from
+// its start corner, going round the ring SW -> SE -> NE -> NW (dir 1) or the
+// other way (dir -1). Every riser on a story is the same height (rise / count).
+// The tower stair stops at Level 2. From there Stair 1 goes through the
+// building (its "inside portion", MAIN_L2 / MAIN_L3) and comes back into the
+// tower at Level 4 by door ST1-4. The Lower Level flight (5 + 8 + 5 risers,
+// concrete) is left out, as is the rest of the Lower Level.
+export const TOWER_STAIR = {
+  // the stair's outer edges: between the corner columns' inner flanges (x),
+  // the building-side runs' edge to the east runs' stringer (z)
+  x: [71.29, 85.85] as [number, number],
+  z: [-4.5, 7.13] as [number, number],
+  // the open well in the middle
+  well: { x: [75.34, 81.68] as [number, number], z: [-0.34, 3.16] as [number, number] },
+  // landings that reach the building run to the 3D brick face
+  zWall: TOWER.z0 + 0.15, // DRAWING_PROUD
+  tread: 11 / 12,
+  stories: [
+    // L1 -> L2: 24 risers of 6"
+    { y: [0, H.l2] as [number, number], start: "SW" as const, dir: 1, runs: [4, 8, 4, 8] },
+    // L4 -> L5: 24 risers of 7", from door ST1-4
+    { y: [H.l4, H.l5] as [number, number], start: "NW" as const, dir: -1, runs: [5, 8, 5, 6] },
+    // L5 -> E6: 31 risers of 6.97"; no stop at Level 5.5
+    { y: [H.l5, H.e6] as [number, number], start: "NW" as const, dir: -1, runs: [5, 8, 5, 8, 5] },
+  ],
+  // floors beyond the corner landings: the Level 2 landing's strip to the
+  // wall; the Level 4 landing at door ST1-4 (the only floor at Level 4, 1/A722);
+  // the Level 5 landing's strip to the wall (door ST1-5); and at E6 the walkway from the
+  // top of the stair (NE) along the east and south sides to door ST1-6, as
+  // drawn in sections 1 and 4 on A721 (the Level 6 plan leaves it out;
+  // Collin 2026-12-05). The E6 walkway has about 7'-0" headroom over the
+  // south-west landing below it.
+  floors: [
+    { y: H.l2, x: [71.29, 75.26] as [number, number], z: [TOWER.z0 + 0.15, -4.5] as [number, number] },
+    { y: H.l4, x: [81.68, 85.85] as [number, number], z: [TOWER.z0 + 0.15, -0.34] as [number, number] },
+    { y: H.l5, x: [79.92, 85.85] as [number, number], z: [TOWER.z0 + 0.15, -4.5] as [number, number] },
+    { y: H.e6, x: [71.29, 75.34] as [number, number], z: [TOWER.z0 + 0.15, 3.16] as [number, number] },
+    { y: H.e6, x: [71.29, 81.68] as [number, number], z: [3.16, 7.13] as [number, number] },
+  ],
+  // guards along floor edges with a drop (the runs' well sides get theirs
+  // automatically): [x, z] from -> to, at height y
+  guards: [
+    { y: H.l2, from: [71.29, -0.34], to: [75.34, -0.34] }, // over the first run up from Level 1
+    { y: H.l4, from: [81.68, TOWER.z0 + 0.15], to: [81.68, -0.34] }, // open down to the Fish-Bowl
+    { y: H.e6, from: [75.34, TOWER.z0 + 0.15], to: [75.34, 3.16] },
+    { y: H.e6, from: [75.34, 3.16], to: [81.68, 3.16] },
+  ] as { y: number; from: [number, number]; to: [number, number] }[],
+  depth: 10 / 12, // landing framing and stringers (C10 channels)
 };
 
 // Glazed entry vestibule at the tower's south side, grid 4 -> tower (A100
@@ -774,9 +831,9 @@ export const MAIN_L2 = {
   // the Level 3 slab's openings over them
   l3Holes: [
     { x: [95.44, 109.3] as R2, z: [-61.0, -52.2] as R2 },
-    // the ST1-3 stair (its top, 1/A102 Level 3): a ledge by door 305C
-    { x: [107.2, 114.2] as R2, z: [-13.6, -10.56] as R2 },
-    { x: [107.2, 117.24] as R2, z: [-10.56, -7.28] as R2 },
+    // the ST1-3 stair (its top, 1/A102 Level 3); the ledge by door 305C in
+    // its NE corner removed (Collin 2026-12-05: a relic)
+    { x: [107.2, 117.24] as R2, z: [-13.6, -7.28] as R2 },
     // Stair 1: Level 3 keeps its floor where the next flight starts (x 65.75)
     { x: [57.2, 65.75] as R2, z: [-15.5, -11.9] as R2 },
     { x: [57.2, 71.0] as R2, z: [-11.9, -8.3] as R2 },
@@ -880,8 +937,6 @@ export const MAIN_L3 = {
   guards: [
     { x: [107.2, 117.24] as R2, z: [-13.9, -13.6] as R2 }, // ST1-3 stair
     { x: [106.9, 107.2] as R2, z: [-10.56, -7.28] as R2 },
-    { x: [113.9, 114.2] as R2, z: [-13.6, -10.56] as R2 },
-    { x: [114.2, 117.24] as R2, z: [-10.56, -10.26] as R2 },
     { x: [65.75, 71.0] as R2, z: [-12.2, -11.9] as R2 }, // Stair 1
   ],
   // the corridor east of Stair 4: a 1:12 ramp up east to a landing at +1'-0"
@@ -1315,8 +1370,11 @@ export const WING_NORTH_BRICK = {
 // stone sills under the two Level 1 windows (W26, W27). Its bay between the
 // columns at the light well is the Tree Box (1/A638, 2/A102): the shell wall
 // open from the top of the Level 2 planter wall to the bottom of the concrete
-// beam under Level 3, the tree and the TreeBox glazing showing behind; the
-// steel parapet at the tree grate over the beam, Level 3 to the cap.
+// beam under Level 3, the tree and the TreeBox glazing showing behind; over
+// the beam the typical brick parapet runs on (Collin 2026-12-06: it was a
+// steel parapet at the tree grate). The other bays carry the same exposed
+// concrete band under Level 3, column to column, from the windows' heads
+// (the site photo; Collin 2026-12-06).
 // The wall's top level with the Tree Box basin's (TREE_BOX, 4'-6" over Level
 // 2) under a metal coping that runs on over the basin wall; the beam 2.37'
 // deep (measured on 1/A638, 80.6 px/ft at the 1.5x render). Elevation
@@ -1328,8 +1386,11 @@ export const WING_EAST_BRICK = {
     sill: H.l2 + TREE_BOX.wallH,
     coping: { h: 0.12, proud: 1 / 12, color: "#8f918e" }, // galvanized
     head: H.l3 - 2.37,
-    steel: "#8f918e", // the steel parapet, galvanized like the coping
   },
+  // the exposed concrete band in the bays beside the Tree Box: from the
+  // Level 2 windows' rough opening heads (W30, W31: the 2 Wythe shelf angle
+  // line) to Level 3, its face in the brick's
+  band: { y: [21.84, H.l3] as [number, number] },
 };
 const unit = (a: XZ, b: XZ): XZ => {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1998,8 +2059,11 @@ export const TAN_BRICK = {
   h: 0.221,
   depth: 0.33,
   joint: 0.035,
-  colors: ["#d8c49a", "#cfb98c", "#dcc9a1", "#c9b183", "#d3bd91", "#e0cfa8"],
-  mortar: "#bfb6a2",
+  // grayer than the first tan, to the site photos (Collin 2026-12-06): each
+  // old shade (#d8c49a, #cfb98c, #dcc9a1, #c9b183, #d3bd91, #e0cfa8 and
+  // mortar #bfb6a2) taken halfway to its own gray and 3% darker
+  colors: ["#c8bfaa", "#bfb49e", "#cdc4b0", "#b8ad96", "#c3b8a3", "#d1c9b6"],
+  mortar: "#b5b1a7",
   mortarSet: 0.03,
 };
 export const SPEAKEASY_WALL = {
@@ -2381,6 +2445,65 @@ export const OBE_TCR225 = {
 // and falls `drop` over that run to drain. Shims under the jambs and the
 // verticals, `shimLen` long; sealant closes the joint at both faces.
 export const TOWER_TCR_SILL = { shim: 1 / 4, shimLen: 4, drop: 1 / 8 };
+// The "2 Wythe Wall" (1/A933 sill, 2/A933 jamb; Collin 2026-12-05): first a
+// test at W30's bay (the photo: the sill and jambs two rows of brick, the head
+// poured concrete), then the whole wing's walls, every shell window at Levels
+// 1 and 2 detailed the same (not the Tree Box, not the storefronts down to
+// the floor; twoWythe.ts, wingWalls.ts). Inches unless noted. The outer wythe is the facade's tan
+// brick as it stands (TAN_BRICK.depth); behind it the collar joint, then the
+// inner wythe, painted white inside. The 3000XT unit sits 4 7/8" back from
+// the outside face (WINDOW_SETTINGS.brick) and stands proud of the inner
+// wythe into the room, where a 3/8" steel Z frames it: a stop bar at the
+// frame's back, a ledge (sill) or jamb face leg across the opening, and an
+// expressed casing leg down the wall's inside face, on FRP pads, screwed to
+// the inner wythe. The stop bars, joints and casings run all round, mitered,
+// so the steel reads as one picture frame.
+// The head (not in 1 or 2/A933) follows 3/A933: the existing concrete beam
+// over the bay (pier center to pier center), its face in the frame's face
+// plane, the outer wythe on a shelf angle at the soffit line that is also the
+// head flashing, a stainless drip at its toe. Inside, the beam comes down
+// thicker, its face at the steel Z's, which stops at it (no steel at the
+// head); a caulk joint frame to concrete behind a concrete reveal.
+export const TWO_WYTHE = {
+  wythe: 3.625, // the inner wythe
+  collar: 0.5, // collar joint, filled solid
+  // around the frame, from its edge out: shim + membrane, FRP strip, steel
+  // jamb leg or parge, then the rough brick
+  shim: 1 / 8,
+  membrane: 0.04, // self-adhered, 40 mil
+  frpJamb: 1 / 4, // jamb and head strips and pads (2/A933)
+  frpSill: 3 / 4, // the sill strip the receptor bears on (1/A933)
+  frpSillPad: 3 / 8, // behind the sill casing leg
+  steel: 3 / 8, // casing angle, stop bar
+  joint: 3 / 8, // interior air seal and exterior seal joints
+  stopIn: 1.9, // stop bar past the frame's edge (flush with the receptor's leg)
+  casing: 4, // expressed casing leg down/along the wall's inside face
+  extStop: 3 / 4, // FRP strip held back from the frame's face (seal pocket)
+  flashing: 0.05, // metal sill flashing, hemmed drip
+  flashBack: 1, // its back edge under the receptor
+  hem: 3 / 16,
+  drip: 5 / 8,
+  bed: 1 / 2, // leveling bed under the FRP strip, on the brick
+  wash: 3 / 4, // per 12" (drawn; 1/A933 asks min 1/4"/12")
+  fillet: 0.3, // sealant fillet, receptor to flashing
+  panDam: 6, // pan membrane end dams up each jamb
+  patch: 1, // former window pocket patch, into the jambs and sill
+  screw: { d: 1 / 4, head: 1 / 2, len: 2.75, oc: 16 }, // SS masonry screws
+  anchor: { d: 1 / 4, oc: 24, washer: 5 / 8 }, // SS anchors at the jambs
+  shelf: { t: 3 / 8, up: 4, toe: 1 / 4 }, // head shelf angle; toe past the face
+  colors: {
+    paint: ["#eceae4", "#e7e4dc", "#efede8", "#e2dfd6"], // inner wythe, painted
+    paintMortar: "#d8d4ca",
+    steel: "#2e3134", // painted casing steel
+    frp: "#a6aa8c",
+    membrane: "#20293a",
+    parge: "#b3aca0",
+    patch: "#9d988e",
+    backer: "#d8d2c2",
+    ss: "#c2c6ca",
+    shelf: "#56595c",
+  },
+};
 // OBE Reliance-TC Type I curtain wall details (in), after the 3D asset
 // library's Reliance Curtainwall - 5.2 (Reliance details H3501 head, V7501
 // jamb, V7502 intermediate vertical). Every member the same 2-1/2" x 6"
@@ -2811,7 +2934,8 @@ export const WINDOWS: WindowSpec[] = [
   // W12 (missing from the shop set; Collin 2026-11-30): a door onto the wing
   // roof, its head the lowest horizontal (8'-0" off the roof deck), left hand
   // reverse. Three rows of near-square lites (Collin 2026-12-05): 15.83" tall,
-  // 12 columns; the door takes lites 4-5 from the left, widened to a 3'-0"
+  // 12 columns; the door takes lites 6-7 from the left (moved two lites east
+  // off the existing stairwell behind; Collin 2026-12-05), widened to a 3'-0"
   // leaf (W12_DOOR_LITE), the other ten narrowed to match (W12_LITE)
   {
     tag: "W12",
@@ -2820,10 +2944,10 @@ export const WINDOWS: WindowSpec[] = [
     y0: 30.86,
     w: 209.5,
     h: 56,
-    cols: [...Array(3).fill(W12_LITE), W12_DOOR_LITE, W12_DOOR_LITE, ...Array(7).fill(W12_LITE)],
+    cols: [...Array(5).fill(W12_LITE), W12_DOOR_LITE, W12_DOOR_LITE, ...Array(5).fill(W12_LITE)],
     rows: eq(3),
     sys: "SF",
-    door: { lites: [3, 4], y0: WING_ROOF.y, hinge: "left" },
+    door: { lites: [5, 6], y0: WING_ROOF.y, hinge: "left" },
   },
   // (no window between doors 350 and ST4-3B on the New Precast Structure's
   // north face: it looked into Stair 4, whose enclosure has to stay closed

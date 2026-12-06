@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import { CorrugatedShed, corrugatedTexture } from "./Sheds";
-import { concreteTexture } from "./concrete";
+import { concreteBumpTexture, concreteTexture } from "./concrete";
 import { TanBrickWall, TanBrickWallSpec } from "./TanBrick";
 import { SpeakeasyWall } from "./SpeakeasyWall";
 import { EastDoorBay, EAST_DOOR_BAY_CUT } from "./EastDoorBay";
@@ -18,6 +18,7 @@ import { subtractAll, subtractBox } from "./boxes";
 import { slabOnPan, TowerWall, TOWER_WALL_DEPTH } from "./TowerWall";
 import { corrugatedSheet } from "./corrugated";
 import { FishbowlCurtainWall } from "./FishbowlCurtainWall";
+import { TowerStair } from "./TowerStair";
 import {
   EAST_ROOF_EDGE,
   ELEVATOR,
@@ -78,7 +79,7 @@ import {
 
 // ---- Palette (matches tools/colorize.mjs) ----------------------------------
 export const C = {
-  brick: "#d8c49a",
+  brick: "#c8bfaa", // TAN_BRICK.colors[0]
   metal: "#2a2622",
   precast: "#b2b1ac", // grey precast, matches the facade precast texture
   concrete: "#bebdb8",
@@ -176,7 +177,8 @@ const Prism: React.FC<{
   lineColor?: string;
   holes?: XZ[][];
   omitEdge?: EdgeOmit; // in the shape's coordinates: (x, -z, height above y0)
-}> = ({ poly, y0, y1, color, lineColor, holes, omitEdge }) => {
+  precast?: boolean; // the weathered precast concrete texture instead of color
+}> = ({ poly, y0, y1, color, lineColor, holes, omitEdge, precast }) => {
   const geo = useMemo(() => {
     // shape in (x, -z); extrude along +local z, then rotate -90deg about x so local z -> +y
     const s = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -187,6 +189,22 @@ const Prism: React.FC<{
       bevelEnabled: false,
     });
   }, [poly, y0, y1, holes]);
+  // textured: the faces in world space (worldUV), with no drawn outline so
+  // its faces read as one cast piece (Collin 2026-12-06)
+  const world = useMemo(
+    () => (precast ? worldUV(geo.clone().rotateX(-Math.PI / 2).translate(0, y0, 0)) : null),
+    [geo, y0, precast],
+  );
+  if (world) {
+    const t = precastTextures();
+    return (
+      <group>
+        <mesh geometry={world}>
+          <meshLambertMaterial map={t.map} bumpMap={t.bump} bumpScale={2} />
+        </mesh>
+      </group>
+    );
+  }
   return (
     <Solid
       geometry={geo}
@@ -197,6 +215,17 @@ const Prism: React.FC<{
       rotation={[-Math.PI / 2, 0, 0]}
     />
   );
+};
+
+// the weathered precast concrete look (concrete.ts), made once and shared
+let PRECAST_TEX: { map: THREE.Texture; bump: THREE.Texture } | null = null;
+const precastTextures = () => {
+  if (!PRECAST_TEX) {
+    PRECAST_TEX = { map: concreteTexture("precast"), bump: concreteBumpTexture("precast") };
+    // sharp on the narrow side faces seen at a low angle too
+    PRECAST_TEX.map.anisotropy = PRECAST_TEX.bump.anisotropy = 16;
+  }
+  return PRECAST_TEX;
 };
 
 // Gable (or flat) volume
@@ -934,7 +963,7 @@ const TowerOpenLevel: React.FC = () => {
   // W12 across the middle (along z, coped to clear the ring's flanges) carries
   // the deck pan's ribs at mid-span. Each: two flanges and a web.
   type WF = { d: number; bf: number; tf: number; tw: number };
-  const ring = (top: number, R: WF, key: string) => {
+  const ring = (top: number, R: WF, key: string, middle = true) => {
     const bot = top - R.d;
     const S = TOWER_FLOOR.beam;
     const xm = (cx[0] + cx[1]) / 2;
@@ -961,7 +990,7 @@ const TowerOpenLevel: React.FC = () => {
             </group>
           );
         })}
-        {(() => {
+        {middle && (() => {
           const sb = top - S.d;
           const zf: Range = [cz[0] + R.bf / 2, cz[1] - R.bf / 2];
           const zw: Range = [cz[0] + R.tw / 2, cz[1] - R.tw / 2];
@@ -980,14 +1009,18 @@ const TowerOpenLevel: React.FC = () => {
   const F = TOWER_FLOOR;
   const T = TOWER_WALL_DEPTH;
   const deckTop = o.y0;
-  const l4Top = o.y1 + F.slab / 12;
+  // only the open level's floor: Level 4 in the tower is just Stair 1's
+  // landing at door ST1-4 (TOWER_STAIR), open down to the Fish-Bowl (1/A722;
+  // Collin 2026-12-05)
   const floors = useMemo(
-    () => [deckTop, l4Top].map((top) => slabOnPan(top, [x0 + T, x1 - T], [z0, z1 - T], F.slab, F.rib, F.panT)),
-    [deckTop, l4Top, x0, x1, z0, z1, T, F],
+    () => [deckTop].map((top) => slabOnPan(top, [x0 + T, x1 - T], [z0, z1 - T], F.slab, F.rib, F.panT)),
+    [deckTop, x0, x1, z0, z1, T, F],
   );
   return (
     <group>
-      {/* the open level's floor and the upper tower's Level 4 floor */}
+      {/* Stair 1 inside the tower */}
+      <TowerStair />
+      {/* the open level's floor */}
       {floors.map((f, i) => (
         <group key={i}>
           <mesh geometry={f.concrete}>
@@ -1002,7 +1035,7 @@ const TowerOpenLevel: React.FC = () => {
       ))}
       {/* beams under the open level's deck pan (W12) and under Level 4 (W24) */}
       {ring(deckTop - F.slab / 12, F.beam, "deck")}
-      {ring(o.y1, B, "l4")}
+      {ring(o.y1, B, "l4", false)}
       {/* corner columns, wide flanges: two flanges across x (running along
           z) and the web between; the back pair stands on the 3D brick's face
           (z0 + DRAWING_PROUD; BRICK_FACADES), not into it (Collin 2026-11-27) */}
@@ -1614,7 +1647,7 @@ export const Massing: React.FC = () => (
     <WestConcrete />
     {/* concrete wall columns (pilasters), all faces: PIERS in plan.ts */}
     {PIERS.map((p) => (
-      <Prism key={p.name} poly={p.poly} y0={p.y0} y1={p.top} color={C.concrete} />
+      <Prism key={p.name} poly={p.poly} y0={p.y0} y1={p.top} color={C.concrete} precast />
     ))}
     {/* tower walls in 3D, layer by layer (A632), open between Level 3 and
         Level 4 */}
@@ -1647,9 +1680,9 @@ export const Massing: React.FC = () => (
     ))}
     <NorthBand />
     {/* one L-shaped solid (edge + corner cap) so no seams or doubled outlines show */}
-    <Prism poly={eastRoofEdgePoly()} y0={EAST_ROOF_EDGE.y[0]} y1={EAST_ROOF_EDGE.y[1]} color={C.precast} />
-    <Prism poly={westRoofEdgePoly()} y0={WEST_ROOF_EDGE.y[0]} y1={WEST_ROOF_EDGE.y[1]} color={C.precast} />
-    <Prism poly={southDeckEdgePoly()} y0={SOUTH_DECK_EDGE.y[0]} y1={SOUTH_DECK_EDGE.y[1]} color={C.precast} />
+    <Prism poly={eastRoofEdgePoly()} y0={EAST_ROOF_EDGE.y[0]} y1={EAST_ROOF_EDGE.y[1]} color={C.precast} precast />
+    <Prism poly={westRoofEdgePoly()} y0={WEST_ROOF_EDGE.y[0]} y1={WEST_ROOF_EDGE.y[1]} color={C.precast} precast />
+    <Prism poly={southDeckEdgePoly()} y0={SOUTH_DECK_EDGE.y[0]} y1={SOUTH_DECK_EDGE.y[1]} color={C.precast} precast />
     <PrecastTowerTop />
     <SouthDeck />
     <ConcreteRoof />

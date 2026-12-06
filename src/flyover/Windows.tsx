@@ -4,6 +4,7 @@ import { concreteTexture } from "./concrete";
 import { corrugatedTexture } from "./Sheds";
 import { relianceFrame } from "./reliance";
 import { Box, boxesGeometry } from "./TanBrick";
+import { twoWytheParts, isTwoWythe } from "./twoWythe";
 import { worldUV } from "./uv";
 import { CMU_BLOCK, GX, MAIN_CLEAR_BELOW, OBE_3000XT as XT, OBE_RELIANCE as RELIANCE, OBE_TCR225 as TCR, TOWER_TCR_SILL, RAKED_W6, ROUND_CW6, ROUND_W22, STOREFRONT_DOOR, TAN_BRICK, WINDOW_COLORS as COL, WINDOW_SYSTEMS, WINDOWS, WindowSpec } from "./plan";
 import { FLASH_LIFT, FLASH_T, IN, isTcrUnit, isTowerTcr, towerSillDrop, towerSillUnder, WINDOW_WALLS, brickFacadeOf, isXtUnit, doorSpan, jambsOnColumns, mullionRanges, outline, outlineBox, rakedCorners, wallFrame, windowDepths } from "./windowGeometry";
@@ -160,6 +161,8 @@ const xtParts = (w: WindowSpec, p: Parts, o: { a: Range; y: Range }) => {
   const seal = c(XT.colors.sealant);
   const top = y1 + hr + j;
   // none at a jamb that is a column's side: it would lie in the column's face
+  // (the 2 Wythe Wall test window seals its own perimeter: twoWythe.ts)
+  if (isTwoWythe(w)) return;
   const [onCol0, onCol1] = jambsOnColumns(w);
   if (!onCol0) box([a0 - j, a0], [y0 - rh, top], sd, seal);
   if (!onCol1) box([a1, a1 + j], [y0 - rh, top], sd, seal);
@@ -411,6 +414,9 @@ const rectParts = (w: WindowSpec, p: Parts) => {
   }
 
   if (setting === "interior") return;
+  // the "2 Wythe Wall" test bay builds its own surround (TWO_WYTHE; Collin
+  // 2026-12-05): brick, beam, flashing, steel, FRP, membranes and seals
+  if (isTwoWythe(w)) return twoWytheParts(w, p);
   // the wall returning at the jambs and head, and the sill under the flashing
   const rw = REVEAL_W[setting];
   // in a 3D brick facade the returns stay behind the brick and its mortar
@@ -586,6 +592,8 @@ export const Windows: React.FC = () => {
   const built = useMemo(() => {
     const siding = corrugatedTexture(1, 1, 17, "newWhite");
     const concrete = concreteTexture();
+    // the 2 Wythe Wall's beams: the columns' weathered precast (Collin 2026-12-06)
+    const precast = concreteTexture("precast");
     const units = WINDOWS.map((w, i) => {
       const p = buildWindow(w);
       const m = placeMatrix(w);
@@ -594,7 +602,7 @@ export const Windows: React.FC = () => {
       // fillers carry the wall's own texture, mapped in world space
       const fillers = p.fillers.map((g) => {
         const geo = worldUV(g.applyMatrix4(m));
-        return { geo, tex: WINDOW_WALLS[w.wall].setting === "tower" ? siding : concrete };
+        return { geo, tex: WINDOW_WALLS[w.wall].setting === "tower" ? siding : isTwoWythe(w) ? precast : concrete };
       });
       return {
         key: `${w.tag}-${i}`,

@@ -14,6 +14,12 @@ type Look = {
   seed: number;
   // short dashes like the sheets' concrete hatch, as well as dots
   dashes?: number;
+  // weathering, after the asset library's Weathered Precast Concrete: rain
+  // streaks down the face, ochre blotches, hairline cracks, bug holes
+  streaks?: number;
+  blotches?: number;
+  cracks?: number;
+  bugHoles?: number;
 };
 // wall = the New Precast Structure's walls; roof = lighter, calmer, like the
 // light precast with sparse speckle on the main block's west face (Collin 2026-11-26)
@@ -31,6 +37,22 @@ export const CONCRETE_LOOKS = {
   oldFloor: { base: [200, 184, 154], mottles: 620, mottleAlpha: 1.6, speckles: 500, seed: 7 },
   // the Tree Box's new cast-in-place basin (TREE_BOX): fresh, even gray
   basin: { base: [201, 200, 195], mottles: 220, mottleAlpha: 0.5, speckles: 1700, seed: 8 },
+  // the old cast concrete columns, beams and edges: warmer, more tan than
+  // the wall look, and weathered like the asset library's Weathered Precast
+  // Concrete (the site photos; Collin 2026-12-06). Cleaned, its flaws kept:
+  // cracks, speckle and bug holes 30% fewer, then half that again (Collin
+  // 2026-12-06: still far too weathered)
+  precast: {
+    base: [188, 180, 164],
+    mottles: 520,
+    mottleAlpha: 1.3,
+    speckles: 630,
+    seed: 9,
+    streaks: 260,
+    blotches: 28,
+    cracks: 5,
+    bugHoles: 148,
+  },
 } satisfies Record<string, Look>;
 export type ConcreteLook = keyof typeof CONCRETE_LOOKS;
 
@@ -126,6 +148,70 @@ const getCanvas = (look: ConcreteLook) => {
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + dx, y + dy);
+        ctx.stroke();
+      }
+    });
+  }
+  // bug holes: small dark air pockets, each a deeper pit
+  for (let i = 0; i < (c.bugHoles ?? 0); i++) {
+    const rr = 0.8 + rand() * 1.6;
+    wrapped(rand() * N, rand() * N, rr, (x, y) => {
+      g.fillStyle = `rgba(96,90,80,${0.45 + rand() * 0.3})`;
+      g.beginPath();
+      g.arc(x, y, rr, 0, Math.PI * 2);
+      g.fill();
+      bg.fillStyle = "rgba(0,0,0,0.9)";
+      bg.beginPath();
+      bg.arc(x, y, rr, 0, Math.PI * 2);
+      bg.fill();
+    });
+  }
+  // ochre blotches, large and faint
+  for (let i = 0; i < (c.blotches ?? 0); i++) {
+    const rr = 20 + rand() * 50;
+    const a = 0.05 + rand() * 0.07;
+    wrapped(rand() * N, rand() * N, rr, (x, y) => {
+      const grad = g.createRadialGradient(x, y, 0, x, y, rr);
+      grad.addColorStop(0, `rgba(138,108,74,${a})`);
+      grad.addColorStop(1, "rgba(138,108,74,0)");
+      g.fillStyle = grad;
+      g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr);
+    });
+  }
+  // rain streaks: thin vertical runs (v is up the face, worldUV), dark at
+  // the top and fading down
+  for (let i = 0; i < (c.streaks ?? 0); i++) {
+    const len = 24 + rand() * 160;
+    const wdt = 1 + rand() * 3;
+    const a = 0.04 + rand() * 0.09;
+    wrapped(rand() * N, rand() * N, len, (x, y) => {
+      const grad = g.createLinearGradient(x, y, x, y + len);
+      grad.addColorStop(0, `rgba(98,92,80,${a})`);
+      grad.addColorStop(1, "rgba(98,92,80,0)");
+      g.fillStyle = grad;
+      g.fillRect(x - wdt / 2, y, wdt, len);
+    });
+  }
+  // hairline cracks: short wandering lines, a few branching
+  for (let i = 0; i < (c.cracks ?? 0); i++) {
+    const pts: [number, number][] = [[rand() * N, rand() * N]];
+    let ang = rand() * Math.PI * 2;
+    const n = 6 + Math.floor(rand() * 10);
+    for (let k = 0; k < n; k++) {
+      ang += (rand() - 0.5) * 1.2;
+      const [px, py] = pts[pts.length - 1];
+      pts.push([px + Math.cos(ang) * (4 + rand() * 9), py + Math.sin(ang) * (4 + rand() * 9)]);
+    }
+    const [x0, y0] = pts[0];
+    wrapped(x0, y0, 160, (x, y) => {
+      for (const [ctx, style, lw] of [
+        [g, "rgba(58,54,48,0.5)", 0.9], // a cleaned face: fainter (Collin 2026-12-06)
+        [bg, "rgba(0,0,0,0.85)", 1.2],
+      ] as const) {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        pts.forEach(([px, py], k) => (k ? ctx.lineTo(px - x0 + x, py - y0 + y) : ctx.moveTo(x, y)));
         ctx.stroke();
       }
     });

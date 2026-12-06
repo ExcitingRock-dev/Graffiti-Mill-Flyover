@@ -27,10 +27,13 @@ import {
   STONE_SILL,
   TAN_BRICK,
   WING_INTERIOR,
+  TWO_WYTHE,
 } from "./plan";
+import { TW_INNER, WING_INNER_CORNERS, WING_WALLS } from "./wingWalls";
 import { Box, TanBrickWall, TanBrickWallSpec, boxesGeometry, rngFrom, tanBrickShade } from "./TanBrick";
-import { DRAWING_PROUD, brickFacadeParts, brickSillDrop } from "./windowGeometry";
+import { DRAWING_PROUD, brickFacadeParts, brickSillDrop, wallFrame } from "./windowGeometry";
 import { BoxXYZ } from "./Massing";
+import { isTwoWythe, L3_TOP, PAINTED, twoWytheHoles, twoWytheOpening, twoWytheReturn } from "./twoWythe";
 import { CorrugatedInfill, SouthInfill } from "./SouthInfill";
 import { concreteBumpTexture, concreteTexture } from "./concrete";
 
@@ -148,6 +151,29 @@ const minus = (r: Range, gaps: Range[]): Range[] => {
       .filter(([a, b]) => b - a > 0.01);
   return out;
 };
+// the rectangle u x y less the holes, as rectangles (a grid of the holes'
+// edges, the free cells merged up each column)
+const rectsMinus = (u: Range, y: Range, holes: Hole[]): Hole[] => {
+  const cut = (lo: number, hi: number, vs: number[]) => [...new Set([lo, hi, ...vs.filter((v) => v > lo && v < hi)])].sort((p, q) => p - q);
+  const us = cut(u[0], u[1], holes.flatMap((h) => h.u));
+  const ys = cut(y[0], y[1], holes.flatMap((h) => h.y));
+  const out: Hole[] = [];
+  for (let i = 0; i + 1 < us.length; i++) {
+    const um = (us[i] + us[i + 1]) / 2;
+    let run: number | null = null;
+    for (let j = 0; j + 1 < ys.length; j++) {
+      const ym = (ys[j] + ys[j + 1]) / 2;
+      const free = !holes.some((h) => um > h.u[0] && um < h.u[1] && ym > h.y[0] && ym < h.y[1]);
+      if (free && run === null) run = ys[j];
+      if (!free && run !== null) {
+        out.push({ u: [us[i], us[i + 1]], y: [run, ys[j]] });
+        run = null;
+      }
+    }
+    if (run !== null) out.push({ u: [us[i], us[i + 1]], y: [run, ys[ys.length - 1]] });
+  }
+  return out;
+};
 const WingWallBrick: React.FC<{
   origin: XZ;
   dir: XZ; // unit, along the wall
@@ -166,11 +192,16 @@ const WingWallBrick: React.FC<{
   bond?: number; // s of a head joint in the even courses (default 0)
   capSpan?: Range; // s span of the cap if not `inner`
   local?: React.ReactNode; // more parts, in this frame
-  lining?: Range; // s span of the inside lining (WING_INTERIOR)
+  lining?: Range; // s span of the inside: the 2 Wythe Wall's collar and inner wythe
   liningHoles?: Hole[]; // its openings besides the windows
+  liningCorners?: TanBrickWallSpec["corners"]; // the inner wythe's toothed ends
+  // an exposed concrete band in the outside face, column to column, but not
+  // in the skip spans (Collin 2026-12-06)
+  band?: { y: Range; skip: Range[] };
   winU?: Range; // only the wall's windows centered in this u span
-}> = ({ origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes = [], gaps = [], blocks = [], children, corners, bond = 0, capSpan, local, lining, liningHoles = [], winU }) => {
+}> = ({ origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes = [], gaps = [], blocks = [], children, corners, bond = 0, capSpan, local, lining, liningHoles = [], liningCorners, winU, band }) => {
   const [foundMap, foundBump] = useMemo(() => [concreteTexture("westBand"), concreteBumpTexture("westBand")], []);
+  const [precastMap, precastBump] = useMemo(() => [concreteTexture("precast"), concreteBumpTexture("precast")], []);
   const parts = useMemo(() => {
     const capY0 = WING_ROOF.cap - WING_WEST_BRICK.cap;
     const WALL_WINDOWS = WINDOWS.filter((w) => w.wall === wall && (!winU || (w.u > winU[0] && w.u < winU[1])));
@@ -182,13 +213,42 @@ const WingWallBrick: React.FC<{
     // the windows: their outlines, centered on u
     const wins: Hole[] = WALL_WINDOWS.map((w) => {
       const c = uToS(w.u), h = w.w / 24;
+      // a 2 Wythe Wall window: open to its rough opening (twoWythe.ts)
+      if (isTwoWythe(w)) {
+        const o = twoWytheOpening(w);
+        return { u: [c - o.half, c + o.half] as Range, y: o.y };
+      }
       return { u: [c - h, c + h] as Range, y: [w.y0 - brickSillDrop(w), w.y0 + w.h / 12] as Range };
     });
     const gapHoles: Hole[] = gaps.map((g) => ({ u: g, y: [WING_ROOF.y, WING_ROOF.cap] }));
+    // the concrete band's pieces, between the columns
+    const bandHoles: Hole[] = band ? minus(outer, [...cols.map((k) => k.u), ...band.skip]).map((u) => ({ u, y: band.y })) : [];
+    // the brick's openings at the columns filled with the same concrete, so
+    // where a column stands a little skew to the wall the sliver beside it
+    // is concrete, not the mortar behind (Collin 2026-12-06)
+    const colFills: Hole[] = cols
+      .map((k) => ({ u: [Math.max(k.u[0], outer[0]), Math.min(k.u[1], outer[1])] as Range, y: [bottom, Math.min(k.y[1], capY0)] as Range }))
+      .filter((k) => k.u[1] > k.u[0] && k.y[1] > k.y[0]);
+    const fills = [...bandHoles, ...colFills];
+    const bandGeo = fills.length
+      ? boxesGeometry(fills.map((k) => ({ x: k.u, y: k.y, z: [-DRAWING_PROUD + 0.01, BRICK_BACK] as Range, color: new THREE.Color("#ffffff") })))
+      : null;
+    if (bandGeo) {
+      // UVs in feet along the wall and up (the texture tiles in feet)
+      const pos = bandGeo.getAttribute("position") as THREE.BufferAttribute;
+      const uv = new Float32Array(pos.count * 2);
+      const nrm = bandGeo.getAttribute("normal") as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const side = Math.abs(nrm.getX(i)) > 0.5;
+        uv[2 * i] = side ? pos.getZ(i) : pos.getX(i);
+        uv[2 * i + 1] = Math.abs(nrm.getY(i)) > 0.5 ? pos.getZ(i) : pos.getY(i);
+      }
+      bandGeo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    }
     // stone sills (STONE_SILL) under the windows that have one: past each
     // jamb by the lug (but not into a column), from the brick's back out
     // past its face
-    const sills = WALL_WINDOWS.filter((w) => w.stoneSill).map((w) => {
+    const sills = WALL_WINDOWS.filter((w) => w.stoneSill && !isTwoWythe(w)).map((w) => {
       const c = uToS(w.u), h = w.w / 24;
       let a0 = c - h - STONE_SILL.lug, a1 = c + h + STONE_SILL.lug;
       for (const k of cols) {
@@ -212,7 +272,7 @@ const WingWallBrick: React.FC<{
       u: outer,
       y: [bottom, capY0],
       seed,
-      holes: [...cols, ...wins, ...holes, ...blocks.map((k) => ({ u: k.u, y: k.y })), ...gapHoles, ...sills],
+      holes: [...cols, ...wins, ...holes, ...blocks.map((k) => ({ u: k.u, y: k.y })), ...gapHoles, ...sills, ...bandHoles],
       bedDepth: TAN_BRICK.depth + 0.01,
       origin: { u: bond, y: 0 },
       corners,
@@ -236,7 +296,9 @@ const WingWallBrick: React.FC<{
     // the concrete under it to 100'-0", its face in the brick's plane (the
     // columns stand in front of it): from where the drawings stopped, on
     // the foundation band (Foundation.tsx) that runs on down to the ground
-    const DRAWN_GRADE = -1.2;
+    // down to the finished ground: the drawings' own foundation band
+    // (Foundation.tsx) went with the wing's drawings (Collin 2026-12-06)
+    const DRAWN_GRADE = FINISH_GRADE;
     // its top held just under 100'-0": the ramp's top is there too, and the
     // two in one plane flickered (Collin 2026-11-29)
     const top = bottom - 0.01;
@@ -246,26 +308,58 @@ const WingWallBrick: React.FC<{
     const uv = found.getAttribute("uv") as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * fl, uv.getY(i) * fh);
     found.translate((outer[0] + outer[1]) / 2, (top + DRAWN_GRADE) / 2, -DRAWING_PROUD + 0.5);
-    // the inside (the old solid core's gone, Collin 2026-11-29): a lining
-    // from the brick's back to WING_INTERIOR.lining, the Level 1 floor's
-    // underside to the roof deck, open at the windows (a hair wider, so the
-    // windows' returns cover its edges) and at liningHoles
-    let lin: THREE.BufferGeometry | null = null;
+    // the inside (the old solid core's gone, Collin 2026-11-29): the "2 Wythe
+    // Wall" (Collin 2026-12-05, TWO_WYTHE): behind the tan brick a collar
+    // joint filled solid and a painted inner wythe, the Level 1 floor's
+    // underside to the roof deck. Open at the 2 Wythe windows' rough openings
+    // and the concrete beams over their bays (twoWythe.ts builds those), at
+    // the other windows (a hair wider, so their returns cover the edges),
+    // and at liningHoles
+    let wythe: TanBrickWallSpec | null = null;
+    let collar: THREE.BufferGeometry | null = null;
     if (lining) {
-      const [l0, l1] = lining;
-      const y0 = -WING_INTERIOR.floor, y1 = WING_ROOF.y - 0.3;
-      const v = (a: number, y: number) => new THREE.Vector2(a, y);
-      const sh = new THREE.Shape([v(l0, y0), v(l1, y0), v(l1, y1), v(l0, y1)]);
-      for (const h of [...wins, ...liningHoles]) {
-        const a0 = Math.max(h.u[0] - 0.01, l0 + 0.02), a1 = Math.min(h.u[1] + 0.01, l1 - 0.02);
-        const b0 = Math.max(h.y[0] - 0.01, y0 + 0.02), b1 = Math.min(h.y[1] + 0.01, y1 - 0.02);
-        if (a1 - a0 < 0.05 || b1 - b0 < 0.05) continue;
-        sh.holes.push(new THREE.Path([v(a0, b0), v(a1, b0), v(a1, b1), v(a0, b1)]));
-      }
-      lin = new THREE.ExtrudeGeometry(sh, { depth: WING_INTERIOR.lining - BRICK_BACK, bevelEnabled: false }).translate(0, 0, BRICK_BACK);
+      const y0 = -WING_INTERIOR.floor, y1 = L3_TOP;
+      const innerHoles: Hole[] = [...liningHoles];
+      const collarHoles: Hole[] = [...liningHoles];
+      WALL_WINDOWS.forEach((w, i) => {
+        if (!isTwoWythe(w)) {
+          const h = wins[i];
+          const r = { u: [h.u[0] - 0.01, h.u[1] + 0.01] as Range, y: [h.y[0] - 0.01, h.y[1] + 0.01] as Range };
+          innerHoles.push(r);
+          collarHoles.push(r);
+          return;
+        }
+        // a (window) -> s (this wall)
+        const c = uToS(w.u);
+        const r = wallFrame(w).right;
+        const sg = r[0] * dir[0] + r[1] * dir[1];
+        const toS = (a: Range): Range => {
+          const p = c + sg * a[0], q = c + sg * a[1];
+          return [Math.min(p, q), Math.max(p, q)];
+        };
+        const H = twoWytheHoles(w);
+        for (const k of H.inner) innerHoles.push({ u: toS(k.a), y: k.y });
+        for (const k of H.collar) collarHoles.push({ u: toS(k.a), y: k.y });
+      });
+      wythe = {
+        plane: "z",
+        face: TW_INNER,
+        out: 1,
+        u: lining,
+        y: [y0, y1],
+        seed: seed + 41,
+        holes: innerHoles,
+        corners: liningCorners,
+        bedDepth: (TWO_WYTHE.wythe / 12) - 0.01,
+        unit: PAINTED,
+        origin: { u: 0, y: 0 },
+      };
+      const mortar = new THREE.Color(TAN_BRICK.mortar);
+      const cz: Range = [BRICK_BACK, BRICK_BACK + TWO_WYTHE.collar / 12];
+      collar = boxesGeometry(rectsMinus(lining, [y0, y1], collarHoles).map((k) => ({ x: k.u, y: k.y, z: cz, color: mortar })));
     }
-    return { specs: [out, ...blocks, ...ins], cap, found, sills, lin };
-  }, [origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes, gaps, blocks, corners, bond, capSpan, lining, liningHoles, winU]);
+    return { specs: [out, ...blocks, ...ins, ...(wythe ? [wythe] : [])], cap, found, sills, collar, bandGeo };
+  }, [origin, dir, outer, inner, seed, bottom, pier, wall, uToS, holes, gaps, blocks, corners, bond, capSpan, lining, liningHoles, liningCorners, winU, band]);
   return (
     <group>
       <group position={[origin[0], 0, origin[1]]} rotation={[0, -Math.atan2(dir[1], dir[0]), 0]}>
@@ -281,9 +375,14 @@ const WingWallBrick: React.FC<{
         {parts.sills.map((s, i) => (
           <BoxXYZ key={"sill" + i} x={s.u} y={s.y} z={s.z} color={STONE_SILL.color} />
         ))}
-        {parts.lin ? (
-          <mesh geometry={parts.lin}>
-            <meshLambertMaterial color={WING_INTERIOR.wall} />
+        {parts.bandGeo ? (
+          <mesh geometry={parts.bandGeo}>
+            <meshLambertMaterial map={precastMap} bumpMap={precastBump} bumpScale={2} />
+          </mesh>
+        ) : null}
+        {parts.collar ? (
+          <mesh geometry={parts.collar}>
+            <meshLambertMaterial vertexColors />
           </mesh>
         ) : null}
         {local}
@@ -291,15 +390,6 @@ const WingWallBrick: React.FC<{
       {children}
     </group>
   );
-};
-
-// where wall (o, d)'s inside face (WING_INTERIOR.lining in) crosses the
-// line through q along e: the s along the wall
-const LI = WING_INTERIOR.lining;
-const inside = (o: XZ, d: XZ): XZ => [o[0] - d[1] * LI, o[1] + d[0] * LI];
-const meetS = (o: XZ, d: XZ, q: XZ, e: XZ) => {
-  const p = inside(o, d);
-  return ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / (d[0] * e[1] - d[1] * e[0]);
 };
 
 // the west wall (A401), grid 9 to the NW corner. The corner is toothed
@@ -325,6 +415,10 @@ const WW_BLOCKS: TanBrickWallSpec[] = (() => {
   const door = { u: wwSpan(WEST_HM_DOORS.d102a.u), y: [FINISH_GRADE, WEST_HM_DOORS.d102a.y[1]] as Range };
   const wins = WINDOWS.filter((w) => w.wall === "WW").map((w) => {
     const c = wwS(w.u), h = w.w / 24;
+    if (isTwoWythe(w)) {
+      const o = twoWytheOpening(w);
+      return { u: [c - o.half, c + o.half] as Range, y: o.y };
+    }
     return { u: [c - h, c + h] as Range, y: [w.y0 - brickSillDrop(w), w.y0 + w.h / 12] as Range };
   });
   return [
@@ -430,7 +524,7 @@ const TB_S: Range = [ewS(TB.u[1]), ewS(TB.u[0])];
 // the shell wall's depth at the bay: from the brick face back to the light
 // well (1 ft inside the wall line)
 const TB_BACK = 1;
-const TB_HOLES: Hole[] = [{ u: TB_S, y: [TB.sill, WING_ROOF.cap] }];
+const TB_HOLES: Hole[] = [{ u: TB_S, y: [TB.sill, H_L3] }];
 const TreeBoxBay: React.FC = () => {
   const beam = useMemo(() => {
     const L = TB_S[1] - TB_S[0], h = H_L3 - TB.head, d = TB_BACK + DRAWING_PROUD;
@@ -440,7 +534,7 @@ const TreeBoxBay: React.FC = () => {
     g.translate((TB_S[0] + TB_S[1]) / 2, (TB.head + H_L3) / 2, (TB_BACK - DRAWING_PROUD) / 2);
     return g;
   }, []);
-  const [map, bump] = useMemo(() => [concreteTexture("westBand"), concreteBumpTexture("westBand")], []);
+  const [map, bump] = useMemo(() => [concreteTexture("precast"), concreteBumpTexture("precast")], []);
   return (
     <group>
       {/* the metal coping on the planter wall's top */}
@@ -454,21 +548,15 @@ const TreeBoxBay: React.FC = () => {
       <mesh geometry={beam}>
         <meshLambertMaterial map={map} bumpMap={bump} bumpScale={3} />
       </mesh>
-      {/* the steel parapet at the tree grate, Level 3 to the cap */}
-      <BoxXYZ x={TB_S} y={[H_L3, WING_ROOF.cap]} z={[-DRAWING_PROUD, PARAPET_IN]} color={TB.steel} />
     </group>
   );
 };
-// the linings' spans: the west from the main block's lining (grid 9, 0.85
-// thick, WingInterior.tsx) to the north wall's inside face, the north between
-// the west's and the east's, the east from the north's to the grid 10
-// return's lining (0.85 thick)
-const WW_LINING: Range = [
-  meetS(WW_O, WW_DIR, [GX.g9 + 0.85, 0], [0, 1]),
-  meetS(WW_O, WW_DIR, inside(NW_O, NW_DIR), NW_DIR),
-];
-const NW_LINING: Range = [meetS(NW_O, NW_DIR, inside(WW_O, WW_DIR), WW_DIR), meetS(NW_O, NW_DIR, inside(EW_O, EW_DIR), EW_DIR)];
-const EW_LINING: Range = [meetS(EW_O, EW_DIR, inside(NW_O, NW_DIR), NW_DIR), meetS(EW_O, EW_DIR, [GX.g10 + 0.85, 0], [0, 1])];
+// the 2 Wythe Wall's inner face spans (wingWalls.ts): the west from the main
+// block's lining to the north wall's, the north between the west's and the
+// east's, the east from the north's to the grid 10 return's
+const WW_LINING = WING_WALLS.WW.inner;
+const NW_LINING = WING_WALLS.NW.inner;
+const EW_LINING = WING_WALLS.EW.inner;
 
 export const WingEastBrick: React.FC = () => (
   <WingWallBrick
@@ -483,7 +571,7 @@ export const WingEastBrick: React.FC = () => (
     wall="EW"
     uToS={ewS}
     holes={TB_HOLES}
-    gaps={[TB_S]}
+    band={{ y: WE.band.y, skip: [TB_S] }}
     local={<TreeBoxBay />}
     lining={EW_LINING}
     liningHoles={TB_HOLES}
@@ -516,6 +604,9 @@ const WingGridBBrick: React.FC = () => (
     winU={GB_WIN_U}
     uToS={gbS}
     holes={GB_DOOR}
+    lining={WING_WALLS.E.inner}
+    liningCorners={WING_INNER_CORNERS.E}
+    liningHoles={GB_DOOR}
   />
 );
 // the grid 10 return (x = g10), s from the wing's east wall corner (z10)
@@ -528,6 +619,11 @@ const EW_COS = -EW_DIR[0]; // the east wall's slant against x
 // the east wall's deck side where it crosses x = g10 + PARAPET_IN
 const RT_IN0 = WING_EAST.z10 - (wingEastZ(GX.g10 + PARAPET_IN) - PARAPET_IN / EW_COS);
 const rtPier = (n: string) => n === "wing east grid 10 corner";
+// open for the grid B beam's return to the column (twoWythe.ts builds it)
+const RT_HOLES: Hole[] = WINDOWS.flatMap((w) => {
+  const r = isTwoWythe(w) ? twoWytheReturn(w) : null;
+  return r && r.rw === WING_WALLS.RT ? [{ u: r.s, y: [r.RH, r.top] as Range }] : [];
+});
 const WingReturnBrick: React.FC = () => (
   <WingWallBrick
     origin={RT_O}
@@ -540,6 +636,9 @@ const WingReturnBrick: React.FC = () => (
     pier={rtPier}
     wall="none"
     uToS={(u) => u}
+    lining={WING_WALLS.RT.inner}
+    liningCorners={WING_INNER_CORNERS.RT}
+    liningHoles={RT_HOLES}
   />
 );
 

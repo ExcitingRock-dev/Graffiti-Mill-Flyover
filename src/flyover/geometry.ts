@@ -126,10 +126,9 @@ const RAW_PANELS: Panel[] = [
   // the deck's west side steps up to the 177' roof: that step wall is 3D
   // (DECK_STEP_WALL in Massing.tsx)
   eastPanel("east-main-sheds", [TOWER.x1, GZ.B], [GX.g9, GZ.B], NORTH_ROOFLINE),
-  // wing: drawings cut at the parapet cap; the 3D mesh guard sits above it
-  eastPanel("wing-east-a", [GX.g9, GZ.B], [GX.g10, GZ.B], WING_ROOF.cap),
-  // one straight oblique wall, grid 10 corner to grid 13 (2/A102)
-  eastPanel("wing-east", [GX.g10, WING_EAST.z10], [GX.g13, WING_EAST.z13], WING_ROOF.cap),
+  // the wing's east, grid B and west faces have no drawing: they are all 3D
+  // (BrickFacades.tsx), and the drawing showed through beside the columns
+  // (Collin 2026-12-06)
   // ---- true west (A401)
   // west main face: over the precast tower (grid 9 back to the elevator
   // enclosure) the drawing stops at its 154' parapet; nothing stands above it
@@ -154,17 +153,6 @@ const RAW_PANELS: Panel[] = [
       l1: west.l1,
     }),
   ),
-  {
-    // oblique wall (1/A100): the elevation is a projection, so x alone sets the mapping
-    name: "west-wing",
-    cut: "west",
-    face: "west",
-    a: [GX.g13, WING_WEST.z13],
-    b: [GX.g9, WING_WEST.z9],
-    sx: [west.px(GX.g13), west.px(GX.g9)],
-    sy: [row(west.l1, WING_ROOF.cap), row(west.l1, GRADE)],
-    l1: west.l1,
-  },
   // ---- true south (A402 left)
   // west of the Level 6 South Deck up to the 177' roof, along the deck to
   // the top of its brick curb

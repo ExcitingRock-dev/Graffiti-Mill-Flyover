@@ -15,12 +15,12 @@ import {
   WING_INTERIOR as WI,
   WING_POLY,
   WING_ROOF,
-  WINDOWS,
   wingEastZ,
   wingWestZ,
   type XZ,
 } from "./plan";
 import { BoxXYZ } from "./Massing";
+import { TW_INNER } from "./wingWalls";
 import { concreteBumpTexture, concreteTexture, type ConcreteLook } from "./concrete";
 
 // The wing's inside, Levels 1 and 2 (WING_INTERIOR, TREE_BOX in plan.ts;
@@ -77,11 +77,10 @@ export const Concrete: React.FC<{ geo: THREE.BufferGeometry; look: ConcreteLook 
   );
 };
 
-// the slabs reach into the walls' linings, short of the outside: in past the
-// brick walls' backs, and a little in from the faces of the walls without
-// brick (the grid 10 return, against the main block). WING_POLY's edges: west,
-// north, east, grid 10 return, grid B (grids 9-10), main block.
-const SLAB_POLY = insetPoly(WING_POLY, [0.85, 0.85, 0.85, 0.4, 0.85, 0.4]);
+// the slabs run to the 2 Wythe Wall's inner face (Collin 2026-12-05: the
+// whole wing is two wythes), and into the main block's lining. WING_POLY's
+// edges: west, north, east, grid 10 return, grid B (grids 9-10), main block.
+const SLAB_POLY = insetPoly(WING_POLY, [TW_INNER, TW_INNER, TW_INNER, TW_INNER, TW_INNER, 0.4]);
 
 const Slabs: React.FC = () => {
   const geos = useMemo(
@@ -154,30 +153,17 @@ const Columns: React.FC = () => {
   );
 };
 
-// the walls without 3D brick, lined inside like the brick ones: the grid 10
-// return and the main block's side full height (their outside faces where
-// the old core's were), grid B between grids 9 and 10 at Level 2 open at its
-// window (W29); and Level 1's rooms between grids 9 and 10
+// the main block's side, lined full height (its outside face where the old
+// core's was), between the west wall's and grid B's 2 Wythe Wall inner faces;
+// and Level 1's rooms between grids 9 and 10, to grid B's inner face
 const Linings: React.FC = () => {
   const c = WI.wall;
   const top = L3_TOP;
-  const zB = GZ.B - 0.85; // the old core's face behind the grid B drawing
-  const w29 = WINDOWS.find((w) => w.wall === "E" && w.u > GX.g9 && w.u < GX.g10)!;
-  const wx: Range = [w29.u - w29.w / 24, w29.u + w29.w / 24];
-  const wy: Range = [w29.y0, w29.y0 + w29.h / 12];
-  const bz: Range = [zB - 0.4, zB];
-  const bx: Range = [GX.g9 + 0.4, GX.g10];
+  const zB = GZ.B - TW_INNER; // grid B's inner wythe face
   return (
     <group>
-      {/* grid 10 return */}
-      <BoxXYZ x={[GX.g10, GX.g10 + 0.85]} y={[-WI.floor, top]} z={[bz[0], wingEastZ(GX.g10 + 0.85) - WI.lining - 0.1]} color={c} lineColor="none" />
       {/* against the main block */}
-      <BoxXYZ x={[GX.g9, GX.g9 + 0.85]} y={[-WI.floor, top]} z={[wingWestZ(GX.g9) + WI.lining + 0.1, zB]} color={c} lineColor="none" />
-      {/* grid B, grids 9 to 10, Level 2, around W29 */}
-      <BoxXYZ x={[bx[0], wx[0]]} y={[L2_TOP, top]} z={bz} color={c} lineColor="none" />
-      <BoxXYZ x={[wx[1], bx[1]]} y={[L2_TOP, top]} z={bz} color={c} lineColor="none" />
-      <BoxXYZ x={wx} y={[L2_TOP, wy[0]]} z={bz} color={c} lineColor="none" />
-      <BoxXYZ x={wx} y={[wy[1], top]} z={bz} color={c} lineColor="none" />
+      <BoxXYZ x={[GX.g9, GX.g9 + 0.85]} y={[-WI.floor, top]} z={[wingWestZ(GX.g9 + 0.85) + TW_INNER, zB]} color={c} lineColor="none" />
       {/* Level 1's rooms */}
       <BoxXYZ x={[GX.g9 + 0.4, WI.rooms.x[1]]} y={[0, L2_BOT]} z={[WI.rooms.z[0], zB]} color={c} lineColor="none" />
     </group>

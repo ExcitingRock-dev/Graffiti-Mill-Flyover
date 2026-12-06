@@ -43,6 +43,28 @@ const PALETTE = [
   [214, 210, 202], [120, 118, 114], // plain
   [178, 177, 172], [128, 127, 123], // precast
 ];
+// the drawings' colors brought to the site photos (Collin 2026-12-06): the
+// brick grayed like TAN_BRICK (colorize.mjs's base and hatch line, each
+// halfway to its own gray and 3% darker), the cast concrete (the columns and
+// bands) warmed to the 3D columns' tan (concrete.ts "precast")
+const BRICK_RECOLOR: [number[], number[]][] = [
+  [[216, 196, 154], [200, 191, 170]],
+  [[178, 158, 118], [164, 154, 135]],
+  [[190, 189, 184], [188, 180, 164]],
+  [[150, 149, 144], [150, 143, 130]],
+];
+const recolorBrick = (d: Uint8ClampedArray) => {
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    for (const [from, to] of BRICK_RECOLOR) {
+      if (Math.abs(d[i] - from[0]) + Math.abs(d[i + 1] - from[1]) + Math.abs(d[i + 2] - from[2]) > 9) continue;
+      d[i] = to[0] + d[i] - from[0];
+      d[i + 1] = to[1] + d[i + 1] - from[1];
+      d[i + 2] = to[2] + d[i + 2] - from[2];
+      break;
+    }
+  }
+};
 const isFrame = (r: number, g: number, b: number) => r === 26 && g === 26 && b === 28;
 const isGlazing = (r: number, g: number, b: number) =>
   isFrame(r, g, b) || (r - b > 30 && !PALETTE.some((p) => p[0] === r && p[1] === g && p[2] === b));
@@ -118,6 +140,7 @@ const editCut = (key: CutKey, img: CanvasImageSource & { width: number; height: 
             break;
           }
         }
+    recolorBrick(d);
     g.putImageData(data, 0, 0);
   }
   // cut each opening out of the drawing
