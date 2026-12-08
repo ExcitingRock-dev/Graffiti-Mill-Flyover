@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import { EAST_DOOR_BAY as D, DoorBayOpening, MAIN_CLEAR_BELOW, TAN_BRICK } from "./plan";
+import { EAST_DOOR_BAY as D, DoorBayOpening, L1_EXPOSED_BRICK, MAIN, MAIN_CLEAR_BELOW, MAIN_L1, TAN_BRICK } from "./plan";
 import { Box, boxesGeometry, TanBrickWall, TanBrickWallSpec } from "./TanBrick";
 
 // The east overhead-door bay, grid 3-4 (EAST_DOOR_BAY in plan.ts; 2, 3, 4/A640).
@@ -50,6 +50,25 @@ export const EAST_DOOR_BRICK: TanBrickWallSpec = {
 const WALL_BACK = F - D.wall;
 const TUBE_BACK = WALL_BACK - D.jambTube.d;
 const DOOR_Z: Range = [TUBE_BACK - D.door.back - D.door.t, TUBE_BACK - D.door.back];
+// the wall's inside face: exposed brick like the rest of the wall inside
+// (Collin 2026-12-08: the bay's inside was left as the back of the face
+// brick's mortar bed; then "Match the wall ... It's the same type of wall"):
+// in the plane of Level 1's exposed brick (L1ExposedBrick.tsx) and on its
+// bond, its bed running back to meet the face brick's. It stops short of the
+// lining's brick each side by that brick's reach past the lining's end, and
+// opens round each door's HSS jamb and head tube, which stand in it.
+export const EAST_DOOR_INNER_FACE = MAIN.z1 - MAIN_L1.lining - L1_EXPOSED_BRICK.proud;
+export const EAST_DOOR_INNER_BRICK: TanBrickWallSpec = {
+  plane: "z",
+  face: EAST_DOOR_INNER_FACE,
+  out: -1,
+  u: [D.x[0] + L1_EXPOSED_BRICK.proud, D.x[1] - L1_EXPOSED_BRICK.proud],
+  y: D.y,
+  seed: D.brickSeed + 1,
+  origin: { u: 0, y: 0 },
+  holes: D.openings.map((o) => ({ u: [o.x[0] - D.jambTube.w, o.x[1] + D.jambTube.w] as Range, y: [o.y[0], o.y[1] + D.jambTube.w] as Range })),
+  bedDepth: F - (TAN_BRICK.depth + 0.1) - EAST_DOOR_INNER_FACE,
+};
 export const EAST_DOOR_BAY_CUT = {
   x: D.x,
   y: D.y,
@@ -173,6 +192,7 @@ export const EastDoorBay: React.FC = () => {
   return (
     <group name="EastDoorBay">
       <TanBrickWall spec={EAST_DOOR_BRICK} />
+      <TanBrickWall spec={EAST_DOOR_INNER_BRICK} />
       <mesh geometry={geo}>
         <meshLambertMaterial vertexColors />
       </mesh>

@@ -21,7 +21,8 @@ import {
 } from "./plan";
 import { BoxXYZ } from "./Massing";
 import { TW_INNER } from "./wingWalls";
-import { concreteBumpTexture, concreteTexture, type ConcreteLook } from "./concrete";
+import { concreteBumpTexture, concreteTexture, sharedConcrete, type ConcreteLook } from "./concrete";
+import { worldUV } from "./uv";
 
 // The wing's inside, Levels 1 and 2 (WING_INTERIOR, TREE_BOX in plan.ts;
 // Collin 2026-11-29), in place of the old solid core: the floors and slabs,
@@ -112,42 +113,45 @@ const COLUMNS: XZ[] = [
   ...CORNERS.map((c) => [(c.x[0] + c.x[1]) / 2, (c.z[0] + c.z[1]) / 2] as XZ),
 ];
 
+// world-placed pieces with world UVs, so the concrete runs on at its true scale
+const cyl = (rTop: number, rBot: number, h: number, x: number, y: number, z: number) =>
+  worldUV(new THREE.CylinderGeometry(rTop, rBot, h, 32).translate(x, y, z));
+const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+  worldUV(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
+// the old columns wear the same cast concrete as outside (Collin 2026-12-08)
 const Columns: React.FC = () => {
-  const mat = useMemo(() => new THREE.MeshLambertMaterial({ color: WI.column }), []);
+  const mat = useMemo(() => {
+    const t = sharedConcrete("precast");
+    return new THREE.MeshLambertMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1.5 });
+  }, []);
   const A = WI.l1;
   const B = WI.l2;
   const dropBot = L2_BOT - A.dropT;
   const capBot1 = dropBot - A.capH;
   const capBot2 = L3_BOT - B.capH;
+  const geos = useMemo(
+    () => [
+      // Level 1: shaft, flared capital, square drop panel
+      ...COLUMNS.flatMap(([x, z]) => [
+        cyl(A.r, A.r, capBot1, x, capBot1 / 2, z),
+        cyl(A.capR, A.r, A.capH, x, capBot1 + A.capH / 2, z),
+        box(A.drop, A.dropT, A.drop, x, dropBot + A.dropT / 2, z),
+      ]),
+      // Level 2: round with a capital, square at the Tree Box
+      ...COLUMNS.slice(0, -CORNERS.length).flatMap(([x, z]) => [
+        cyl(B.r, B.r, capBot2 - L2_TOP, x, (L2_TOP + capBot2) / 2, z),
+        cyl(B.capR, B.r, B.capH, x, capBot2 + B.capH / 2, z),
+      ]),
+      ...CORNERS.map((c) =>
+        box(c.x[1] - c.x[0], L3_BOT - L2_TOP, c.z[1] - c.z[0], (c.x[0] + c.x[1]) / 2, (L2_TOP + L3_BOT) / 2, (c.z[0] + c.z[1]) / 2),
+      ),
+    ],
+    [A, B, capBot1, capBot2, dropBot],
+  );
   return (
     <group>
-      {COLUMNS.map(([x, z], i) => (
-        <group key={i} position={[x, 0, z]}>
-          {/* Level 1: shaft, flared capital, square drop panel */}
-          <mesh material={mat} position={[0, capBot1 / 2, 0]}>
-            <cylinderGeometry args={[A.r, A.r, capBot1, 32]} />
-          </mesh>
-          <mesh material={mat} position={[0, capBot1 + A.capH / 2, 0]}>
-            <cylinderGeometry args={[A.capR, A.r, A.capH, 32]} />
-          </mesh>
-          <mesh material={mat} position={[0, dropBot + A.dropT / 2, 0]}>
-            <boxGeometry args={[A.drop, A.dropT, A.drop]} />
-          </mesh>
-        </group>
-      ))}
-      {/* Level 2: round with a capital, square at the Tree Box */}
-      {COLUMNS.slice(0, -CORNERS.length).map(([x, z], i) => (
-        <group key={"u" + i} position={[x, 0, z]}>
-          <mesh material={mat} position={[0, (L2_TOP + capBot2) / 2, 0]}>
-            <cylinderGeometry args={[B.r, B.r, capBot2 - L2_TOP, 32]} />
-          </mesh>
-          <mesh material={mat} position={[0, capBot2 + B.capH / 2, 0]}>
-            <cylinderGeometry args={[B.capR, B.r, B.capH, 32]} />
-          </mesh>
-        </group>
-      ))}
-      {CORNERS.map((c, i) => (
-        <BoxXYZ key={"c" + i} x={c.x} y={[L2_TOP, L3_BOT]} z={c.z} color={WI.column} lineColor="none" />
+      {geos.map((g, i) => (
+        <mesh key={i} material={mat} geometry={g} />
       ))}
     </group>
   );

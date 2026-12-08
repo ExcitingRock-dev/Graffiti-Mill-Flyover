@@ -1,8 +1,12 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import { H, MAIN, MAIN_BUILT_TO, SOUTH_DECK, TOWER_TERRACE, L5_DOUBLE_HEIGHT, MAIN_L1 as M, MAIN_L2, MAIN_L3, MAIN_L4, MAIN_L5, MAIN_L55, MAIN_E6, type MainDoor, type MainFixture, type MainFlight, type MainWall, type XZ } from "./plan";
+import { H, MAIN, MAIN_BUILT_TO, SOUTH_DECK, TOWER_TERRACE, L5_DOUBLE_HEIGHT, MAIN_L1 as M, MAIN_L2, MAIN_L3, MAIN_L4, MAIN_L5, MAIN_L55, MAIN_E6, L1_DOOR_SCHEDULE, STUD_WALL, WD_FLUSH_DOOR, type MainDoor, type MainFixture, type MainFlight, type MainWall, type XZ } from "./plan";
 import { BoxXYZ } from "./Massing";
 import { Concrete, prismGeo } from "./WingInterior";
+import { WdFlushDoor, wdDoorOpening } from "./WdFlushDoor";
+import { sharedConcrete } from "./concrete";
+import { worldUV } from "./uv";
+import { L1ExposedBrick } from "./L1ExposedBrick";
 
 // The main building's inside, Levels 1 to E6 (MAIN_L1 to MAIN_E6 in
 // plan.ts; Collin 2026-12-03, from 1/A100, 1/A102, 2/A102), in place of the old solid core
@@ -132,15 +136,18 @@ const Columns: React.FC<{ L: Level; ceil: number; up?: Up }> = ({ L, ceil, up })
         [x[0], z[1] - c],
         [x[0], z[0] + c],
       ];
-      return prismGeo(poly, 0, topAt(ceil, up, x, z));
+      return worldUV(prismGeo(poly, 0, topAt(ceil, up, x, z)));
     });
     return geos;
   }, [L, ceil, up]);
+  // the old cast concrete, as the columns outside (Collin 2026-12-08: "All
+  // columns should be textured as concrete")
+  const tex = sharedConcrete("precast");
   return (
     <group>
       {geo.map((g, i) => (
         <mesh key={i} geometry={g}>
-          <meshLambertMaterial color={C.column} />
+          <meshLambertMaterial map={tex.map} bumpMap={tex.bump} bumpScale={1.5} />
         </mesh>
       ))}
     </group>
@@ -154,6 +161,9 @@ const Walls: React.FC<{ L: Level; ceil: number; up?: Up }> = ({ L, ceil, up }) =
       {L.walls.map((wall, i) => (
         <BoxXYZ key={i} x={wall.x} y={[0, topAt(ceil, up, wall.x, wall.z)]} z={wall.z} color={C[wall.kind]} lineColor="none" />
       ))}
+      {L.walls.filter((w) => w.kind === "stud").flatMap((w, i) => studBase(w).map((b, j) => (
+        <BoxXYZ key={"b" + i + "-" + j} x={b.x} y={[0, STUD_WALL.base.h]} z={b.z} color={STUD_WALL.base.color} lineColor="none" />
+      )))}
       {/* the interior window beside the stair room: sill, head, glass */}
       {w && (
         <>
@@ -166,6 +176,14 @@ const Walls: React.FC<{ L: Level; ceil: number; up?: Up }> = ({ L, ceil, up }) =
   );
 };
 
+// the Stud Wall's 4" base on both long faces of a stud partition
+const studBase = (w: MainWall): { x: Range; z: Range }[] => {
+  const p = STUD_WALL.base.proud;
+  return w.x[1] - w.x[0] >= w.z[1] - w.z[0]
+    ? [{ x: w.x, z: [w.z[0] - p, w.z[0]] }, { x: w.x, z: [w.z[1], w.z[1] + p] }]
+    : [{ x: [w.x[0] - p, w.x[0]], z: w.z }, { x: [w.x[1], w.x[1] + p], z: w.z }];
+};
+
 // a box given along / across a wall: u along it, e across it (from its plane)
 const wallBox = (d: { along: "x" | "z"; plane: number }, u: Range, y: Range, e: Range) =>
   d.along === "x"
@@ -174,7 +192,9 @@ const wallBox = (d: { along: "x" | "z"; plane: number }, u: Range, y: Range, e: 
 
 const FRAME = 2 / 12; // the door frame's face
 const LEAF_T = 1.75 / 12;
-const Door: React.FC<{ d: MainDoor; leaf: boolean; ceil: number; up?: Up }> = ({ d, leaf, ceil: ceil0, up }) => {
+const Door: React.FC<{ d: MainDoor; leaf: boolean; ceil: number; up?: Up; wd?: boolean }> = ({ d, leaf, ceil: ceil0, up, wd }) => {
+  const sched = wd && leaf ? L1_DOOR_SCHEDULE[d.tag] : undefined;
+  if (sched) return <ScheduledDoor d={d} sched={sched} ceil={ceil0} up={up} />;
   const [u0, u1] = d.span;
   const t = d.t / 2;
   const fp = wallBox(d, [u0, u1], [0, 1], [-t, t]);
@@ -194,6 +214,48 @@ const Door: React.FC<{ d: MainDoor; leaf: boolean; ceil: number; up?: Up }> = ({
         <BoxXYZ key={p.key} x={p.b.x} y={p.b.y} z={p.b.z} color={p.color} lineColor="none" />
       ))}
       {leaf && <Lever d={d} />}
+    </group>
+  );
+};
+// the wall's opening for an A910 door: 1" past the frame's opening each side,
+// so the wall's ends sit inside the frame's jambs, which wrap round them
+// (the asset library's rough opening: 2" wider than the door)
+const roughOpening = (s: { d: MainDoor; w: number }): Range => {
+  const [x0, x1] = wdDoorOpening({ ...s, frame: "F1", hinge: 0, swing: 1 });
+  return [x0 - WD_FLUSH_DOOR.face / 2, x1 + WD_FLUSH_DOOR.face / 2];
+};
+// walls in line with a scheduled door are trimmed (or run on) to its rough
+// opening (Collin 2026-12-08: "trim walls back to fit behind the face of the
+// door jambs. HM Doors are designed to wrap around a stud wall")
+const fitWallsToDoors = (walls: MainWall[], doors: MainDoor[]): MainWall[] =>
+  walls.map((w) => {
+    const out: MainWall = { ...w, x: [...w.x] as Range, z: [...w.z] as Range };
+    for (const d of doors) {
+      const sch = L1_DOOR_SCHEDULE[d.tag];
+      if (!sch) continue;
+      const across = d.along === "x" ? out.z : out.x;
+      const along = d.along === "x" ? out.x : out.z;
+      // the door's own wall: it runs through the door's centreline, about its thickness
+      if (!(across[0] < d.plane && d.plane < across[1]) || across[1] - across[0] > d.t + 0.3) continue;
+      const r = roughOpening({ d, w: sch.w });
+      const mid = (d.span[0] + d.span[1]) / 2;
+      if (along[1] <= mid && along[1] > d.span[0] - 0.7) along[1] = r[0];
+      else if (along[0] >= mid && along[0] < d.span[1] + 0.7) along[0] = r[1];
+    }
+    return out;
+  });
+// an A910 door (L1_DOOR_SCHEDULE): the asset library's WD Flush Door, the wall
+// closed over it from the frame's head to the ceiling
+const ScheduledDoor: React.FC<{ d: MainDoor; sched: (typeof L1_DOOR_SCHEDULE)[string]; ceil: number; up?: Up }> = ({ d, sched, ceil: ceil0, up }) => {
+  const s = useMemo(() => ({ d, w: sched.w, frame: sched.frame, hinge: sched.hinge, swing: sched.swing }), [d, sched]);
+  const t = d.t / 2;
+  const fp = wallBox(d, d.span, [0, 1], [-t, t]);
+  const ceil = topAt(ceil0, up, fp.x, fp.z);
+  const hdr = wallBox(d, roughOpening(s), [WD_FLUSH_DOOR.height + WD_FLUSH_DOOR.head[sched.frame], ceil], [-t, t]);
+  return (
+    <group>
+      {d.header !== false && <BoxXYZ x={hdr.x} y={hdr.y} z={hdr.z} color={C[d.kind ?? "stud"]} lineColor="none" />}
+      <WdFlushDoor {...s} />
     </group>
   );
 };
@@ -457,12 +519,12 @@ const Extras: React.FC<{ L: Level }> = ({ L }) => (
 );
 
 // one level's rooms, in its own y (0 = its floor, ceil = the slab over it)
-const LevelInside: React.FC<{ L: Level; ceil: number; up?: Up }> = ({ L, ceil, up }) => (
+const LevelInside: React.FC<{ L: Level; ceil: number; up?: Up; wd?: boolean }> = ({ L, ceil, up, wd }) => (
   <group>
     <Columns L={L} ceil={ceil} up={up} />
-    <Walls L={L} ceil={ceil} up={up} />
+    <Walls L={wd ? { ...L, walls: fitWallsToDoors(L.walls, L.doors) } : L} ceil={ceil} up={up} />
     {L.doors.map((d) => (
-      <Door key={"d" + d.tag} d={d} leaf ceil={ceil} up={up} />
+      <Door key={"d" + d.tag} d={d} leaf ceil={ceil} up={up} wd={wd} />
     ))}
     {L.cased.map((d) => (
       <Door key={"c" + d.tag} d={d} leaf={false} ceil={ceil} up={up} />
@@ -478,7 +540,8 @@ const LevelInside: React.FC<{ L: Level; ceil: number; up?: Up }> = ({ L, ceil, u
 export const MainInterior: React.FC = () => (
   <group name="MainInterior">
     <Slabs />
-    <LevelInside L={M} ceil={L2_BOT} />
+    <LevelInside L={M} ceil={L2_BOT} wd />
+    <L1ExposedBrick />
     <CafeStairWell />
     <group position={[0, H.l2, 0]}>
       <LevelInside L={MAIN_L2} ceil={H.l3 - H.l2 - M.slab} />

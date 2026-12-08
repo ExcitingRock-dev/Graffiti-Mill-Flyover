@@ -543,7 +543,7 @@ export const MAIN_L1 = {
   slab: 10 / 12, // the Level 2 slab
   colors: {
     masonry: "#d6cfc2", // existing walls, painted
-    stud: "#ebe7df", // new partitions
+    stud: "#efece3", // new partitions: the asset library Stud Wall's eggshell paint (Collin 2026-12-08)
     concrete: "#c4c1ba", // the new precast walls (elevators, Stair 4)
     column: "#cbc5b8",
     door: "#8c6c4a",
@@ -710,6 +710,73 @@ export const MAIN_L1 = {
     { at: [114.3, -42.75] as XZ, back: [0, 1] as XZ, top: 2.75 }, // low
     { at: [115.7, -42.75] as XZ, back: [0, 1] as XZ, top: 3.4 }, // high
   ],
+};
+
+// Level 1's interior doors per the A910 door schedule (Collin 2026-12-08: "Review
+// the door schedule for the interior door numbers. Determine the door type.
+// Choose the corresponding premade blender objects"). Every Level 1 interior
+// door is type F (flush), single, a painted wood leaf in a painted hollow
+// metal frame: the asset library's "WD Flush Door" (mill_pieces.py,
+// _hm_a910_door(kind="F", wall="stud", leaf_kind="wd")), rebuilt in
+// WdFlushDoor.tsx. `w` is the schedule's nominal width (frame opening,
+// rabbet to rabbet), `frame` F1 (2" head) or F2 (4" head), `rating` the fire
+// rating in minutes where the schedule gives one. The leaf is centred on the
+// measured opening (MAIN_L1.doors span). Handing read from the swing arcs on
+// 1/A100 (Collin 2026-12-08: "Do swings"): `hinge` the span end the hinges are
+// at, `swing` the way the leaf opens (+1 toward +x or +z across its wall).
+export const L1_DOOR_SCHEDULE: Record<string, { w: number; frame: "F1" | "F2"; hinge: 0 | 1; swing: 1 | -1; rating?: number }> = {
+  "104A": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  "104B": { w: 3, frame: "F2", hinge: 0, swing: -1 },
+  "104C": { w: 3, frame: "F2", hinge: 1, swing: -1 },
+  "104D": { w: 3, frame: "F2", hinge: 1, swing: -1 },
+  "104E": { w: 3, frame: "F2", hinge: 0, swing: -1 },
+  "104F": { w: 3, frame: "F2", hinge: 0, swing: -1 },
+  "104G": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "104H": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  "104I": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  "105A": { w: 3, frame: "F2", hinge: 1, swing: -1 },
+  "ST1-1A": { w: 3.5, frame: "F1", hinge: 0, swing: 1, rating: 90 },
+  "ST1-3": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+};
+// the WD Flush Door's fixed parts (A910 1/A910 and the asset library), in feet
+const INCH = 1 / 12;
+const TAN_BRICK_PROUD = 0.04; // just past the mortar set (TAN_BRICK.mortarSet 0.03), so the joints show mortar
+export const WD_FLUSH_DOOR = {
+  height: 7, // floor to head rabbet (7'-0")
+  face: 2 * INCH, // jamb face (F1 and F2)
+  head: { F1: 2 * INCH, F2: 4 * INCH },
+  wrap: 0.5 * INCH, // the frame's return past each face of a stud wall
+  rabbet: 1.9375 * INCH, // the leaf's rabbet
+  stop: 0.625 * INCH, // stop: across the depth, and into the opening
+  leaf: 1.75 * INCH,
+  gap: 0.125 * INCH, // leaf clearance at the jambs and head
+  under: 0.75 * INCH, // leaf bottom above the floor
+  hinge: { r: (9 / 32) * INCH, h: 4.5 * INCH, top: 5 * INCH, bottom: 10 * INCH },
+  lever: { y: 38 * INCH, backset: 2.75 * INCH, length: 4.875 * INCH, proj: 2.9375 * INCH, t: (7 / 16) * INCH, h: 1.3 * INCH, ret: 1 * INCH },
+  rose: { d: 3.4375 * INCH, t: 0.25 * INCH, collarR: 1.2 * INCH, collarT: 0.4 * INCH },
+  colors: { frame: "#3b3e42", chrome: "#b9bcbf", woodLight: "#c2935f", woodDark: "#6e4526" },
+};
+// Level 1's outside walls inside: exposed brick (L1ExposedBrick.tsx; Collin
+// 2026-12-08: "Exposed brick", not the A601 plaster)
+export const L1_EXPOSED_BRICK = {
+  proud: TAN_BRICK_PROUD, // the brick face stands this far off the old core's face
+  seed: 811,
+  rowlock: 0.3, // the sill rowlock's height (a brick's width, on edge)
+  sillOver: 0.06, // the rowlock's lip past the wall face
+  lintel: { t: 0.04, color: "#3b3e42" }, // a 1/2" steel plate under each head
+  // the brick in a window opening stops at the frame's back: the pocket runs
+  // this far behind it (windowGeometry.ts), less a clearance that keeps the
+  // rowlock's lip and the brick's reach off the frame
+  behindFrame: 0.6,
+  frameClear: 0.12,
+};
+// The asset library's "Stud Wall" (mill_pieces.py _stud_partition; A602 type S):
+// eggshell painted gypsum board, a 4" dark base 1/8" proud on each face.
+// Thicknesses stay as measured on 1/A100 (they sit between the A602 S types:
+// 0S4 4-7/8", 0S6 7-1/4", 2S6 8-1/2"; the plumbing walls are wider chases).
+export const STUD_WALL = {
+  paint: "#efece3",
+  base: { h: 4 * INCH, proud: 0.125 * INCH, color: "#2b2c2e" },
 };
 
 // Level 2 (1/A102; Collin 2026-12-03): Gallery 205 west of grid 5 (open, the

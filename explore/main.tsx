@@ -16,7 +16,7 @@ const useTextures = () => {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     // same drawings as the Remotion scene, window holes included
-    loadFacadeTextures((file) => "/" + file)
+    loadFacadeTextures((file) => import.meta.env.BASE_URL + file)
       .then(setTextures)
       .catch((e) => setError(String(e)));
   }, []);

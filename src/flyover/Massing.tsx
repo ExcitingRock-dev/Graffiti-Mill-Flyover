@@ -1200,6 +1200,15 @@ const mainCorePieces = (): Box3[] => {
     ],
   );
 };
+// for the exposed brick inside Level 1's outside walls (L1ExposedBrick.tsx):
+// the core's pieces, the room it opens onto (the hollow and the window
+// pockets) and the cuts other parts fill themselves
+export const mainCoreOpenings = () => ({
+  core: mainCorePieces(),
+  hollow: MAIN_HOLLOW,
+  pockets: MAIN_CORE_POCKETS,
+  filled: [speakeasyPocket(), EAST_DOOR_BAY_CUT, ENTRY_INNER_CUT, stepWallRecess, ...PRECAST_OWN] as Box3[],
+});
 const mainRoofSlab = (): Box3[] => {
   const y: [number, number] = [MAIN.top - MAIN_ROOF_SLAB, MAIN.top];
   // out to the column faces on the south and west edges; on the west it stops

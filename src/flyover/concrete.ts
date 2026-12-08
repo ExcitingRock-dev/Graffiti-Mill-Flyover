@@ -41,17 +41,21 @@ export const CONCRETE_LOOKS = {
   // the wall look, and weathered like the asset library's Weathered Precast
   // Concrete (the site photos; Collin 2026-12-06). Cleaned, its flaws kept:
   // cracks, speckle and bug holes 30% fewer, then half that again (Collin
-  // 2026-12-06: still far too weathered)
+  // 2026-12-06: still far too weathered). Cut dramatically again (Collin
+  // 2026-12-08: "dramatically reduce the weathering on the columns"): the
+  // same gray/tan, a calm face with a few streaks, faint blotches, one crack
+  // per tile and sparse bug holes. Every column, inside and out, wears it:
+  // they are the building's skeleton.
   precast: {
     base: [188, 180, 164],
-    mottles: 520,
-    mottleAlpha: 1.3,
-    speckles: 630,
+    mottles: 420,
+    mottleAlpha: 0.8,
+    speckles: 420,
     seed: 9,
-    streaks: 260,
-    blotches: 28,
-    cracks: 5,
-    bugHoles: 148,
+    streaks: 30,
+    blotches: 4,
+    cracks: 1,
+    bugHoles: 30,
   },
 } satisfies Record<string, Look>;
 export type ConcreteLook = keyof typeof CONCRETE_LOOKS;
@@ -240,3 +244,8 @@ export const concreteTexture = (look: ConcreteLook = "wall") => {
   t.repeat.set(1 / CONCRETE.tileFt, 1 / CONCRETE.tileFt);
   return t;
 };
+
+// one shared map and bump per look, for the many meshes that wear it
+const shared: Partial<Record<ConcreteLook, { map: THREE.Texture; bump: THREE.Texture }>> = {};
+export const sharedConcrete = (look: ConcreteLook) =>
+  (shared[look] ??= { map: concreteTexture(look), bump: concreteBumpTexture(look) });

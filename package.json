@@ -36,7 +36,8 @@
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc",
     "facades": "for %f in (east west south north-upper north-wing) do node tools/colorize.mjs public/facades/%f.png public/facades-color/%f.png",
-    "explore": "vite --config explore/vite.config.ts"
+    "explore": "vite --config explore/vite.config.ts",
+    "build:explore": "vite build --config explore/vite.config.ts"
   },
   "allowScripts": {
     "esbuild": false

@@ -35,9 +35,15 @@ const saveGlb = (): Plugin => ({
 // Standalone "walk the model" viewer. Reuses src/flyover/Building directly and
 // serves the same public/ folder Remotion uses, so it always shows the current model.
 // host 127.0.0.1 = only this computer can open it (nothing is exposed to the network).
+//
+// `npm run build:explore` writes a copy anyone can open from a link (no
+// server needed) to out/explore-site: plain files, relative paths (base
+// "./") so it works in whatever folder it is hosted (Collin 2026-12-06)
 export default defineConfig({
   root: here,
+  base: "./",
   publicDir: "../public",
+  build: { outDir: "../out/explore-site", emptyOutDir: true },
   plugins: [react(), saveGlb()],
   server: { host: "127.0.0.1", port: 5190, strictPort: true },
 });
