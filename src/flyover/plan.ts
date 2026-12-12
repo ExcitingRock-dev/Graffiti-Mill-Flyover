@@ -283,6 +283,12 @@ export const TOWER_FLOOR = {
   beam: { d: 12.22 / 12, bf: 6.49 / 12, tf: 0.38 / 12, tw: 0.23 / 12 },
 };
 
+// Stair 1's railings on Levels 1 and 2 (the tower stair up to Level 2 and
+// its Level 2 apron, and the inside portion's flight up from Level 2): gray
+// steel tube railings, TUBE_GUARD's tubes and slats in a mid steel gray
+// (Collin 2026-12-09: "replace the railings in Stairwell 1 levels 1 & 2 with
+// a gray steel railing")
+export const STAIR1_RAIL = { color: "#8e9194", upTo: H.l2 };
 // Stair 1 inside the tower (Collin 2026-12-05: "build as drawn", A721
 // sections 1-4 and the A722 plans, measured at 36 px/ft and anchored on grids
 // 5/6 and the tower's east face). It is a square stair around an open well:
@@ -449,8 +455,8 @@ export const LIGHT_WELL = {
 // 67.5"). The 4" drain (A638) drops out of the basin through the slab, turns
 // under it in insulation toward grid B and drops on to the Level 1 floor; past
 // A638's break line the drawings never show where it goes (measured: its
-// circle on 2/A102, the run and drop on A638). The tree: a plain stand-in,
-// trunk from the soil up through the grate's opening, a canopy over the roof.
+// circle on 2/A102, the run and drop on A638). The tree: the library's paper
+// birch, its trunk from the soil up through the grate's opening (birch below).
 export const TREE_BOX = {
   // the storefront frame's bottom, 4'-6" over the Level 2 floor (Collin
   // 2026-11-29); the concrete stops 2" under it (3/A639: 1-1/2" PT blocking,
@@ -471,20 +477,56 @@ export const TREE_BOX = {
     pipe: "#4b4a47",
     ins: "#e7e4dc",
   },
-  tree: {
-    trunk: { r0: 0.5, r1: 0.3, top: 31, color: "#6a5643" },
-    canopy: {
-      color: ["#5c7a3f", "#6b8a48", "#56733a"],
-      // (dx, y, dz, r) about the trunk
-      blobs: [
-        [0, 32.5, 0, 4.6],
-        [2.8, 30.6, 1.2, 3.4],
-        [-2.6, 31, -1.4, 3.6],
-        [0.8, 30.2, -3, 3.1],
-        [-1.2, 30, 2.8, 3.2],
-        [0.3, 35, 0.4, 3],
-      ] as [number, number, number, number][],
+  // the tree: the 3D asset library's Paper Birch (Betula papyrifera; its
+  // flora.py "paper-birch"), regrown in Blender to fit (Collin 2026-12-12:
+  // "modify the canopy so that it does not interfere with the grating or the
+  // handrail on the roof"): blender/treebox_plants.py, run by
+  // tools/build-treebox-plants.mjs, writes public/trees/treebox-birch.*; feet
+  birch: {
+    seed: 11,
+    height: 41, // over the soil
+    spread: 24,
+    bole: 10.4, // clear trunk: the crown starts about 2' over the grate
+    trunkR: 0.45, // at its foot (the grate's opening is 1' in radius)
+    plumb: 0.25, // the clear trunk's wander kept to this share, so it stays centered in the opening
+    grateClear: 1.75, // no branch or leaf within this over the grate
+    guardClear: 2, // nor within this of the roof guard's line, up to this far over its top
+    leafPx: 256, // the baked leaf texture
+    file: "trees/treebox-birch",
+    bark: { white: "#ece8de", shade: "#d8d1c2", mark: "#2f2a26", young: "#6b4634", twig: "#4a2e24", youngGirth: [0.045, 0.022] as [number, number] },
+    leafBack: [1.25, 1.22, 1.08] as [number, number, number], // the blade's paler underside
+  },
+  // under it (Collin 2026-12-12: "add some small fauna from the asset library.
+  // Perhaps some grass as well"): the library's Creeping Juniper and Boxwood,
+  // grown smaller by the same script (TreeBoxPlants.tsx), and tufts of grass
+  // (the library has none: made here). Feet; x, z in the plan
+  plants: {
+    kinds: {
+      juniper: { species: "creeping-juniper", seed: 79, height: 1.2, spread: 2.9, file: "trees/treebox-juniper", leafPx: 128, stem: "#6a4a38", needles: "#46664f" },
+      boxwood: { species: "boxwood", seed: 41, height: 2.4, spread: 1.9, file: "trees/treebox-boxwood", leafPx: 128, stem: "#6a5a44" },
     },
+    // each: which, where, its turn (degrees) and size
+    at: [
+      { kind: "juniper", x: 163.8, z: 1.6, turn: 0, scale: 1 },
+      { kind: "juniper", x: 178.6, z: -3.8, turn: 140, scale: 0.9 },
+      { kind: "boxwood", x: 163.3, z: -4.4, turn: 30, scale: 1 },
+      { kind: "boxwood", x: 167.2, z: 1.2, turn: 200, scale: 0.85 },
+      { kind: "boxwood", x: 175.6, z: -5.0, turn: 95, scale: 0.95 },
+    ] as { kind: "juniper" | "boxwood"; x: number; z: number; turn: number; scale: number }[],
+    // grass: tufts of fine blades over the rest of the soil, clear of the
+    // plants, the trunk and the basin's edges
+    grass: {
+      spacing: 0.4, // between tufts (on average; scattered, in drifts)
+      blades: [8, 24] as [number, number], // per tuft
+      drift: 2.5, // the size of the fuller and thinner patches
+      height: [0.45, 1.0] as [number, number], // a blade's length
+      width: 0.022, // at its base
+      clear: { plant: 0.3, trunk: 0.9, edge: 0.25 },
+      colors: ["#5d7a34", "#6f8c3c", "#829c4a", "#4c6a2c", "#98a65a"],
+      seed: 7,
+    },
+    // the soil: dark loam with bits of shredded bark and small stones
+    soil: { tile: 3, base: "#4a3828", dark: "#2f2219", bark: ["#6b4a30", "#7d5a3a", "#5a3d27", "#8a6a48"], stone: ["#8d8578", "#a39b8d", "#6f685e"] },
   },
 };
 // The wing's inside, Levels 1 and 2 (A100 Level 1, A102 Level 2; Collin
@@ -526,15 +568,45 @@ export const WING_POLY: XZ[] = [
 // plan's grid lines and walls on the model's). Gray-filled walls on the plan
 // are existing masonry, outlined ones new partitions.
 type R2 = [number, number];
-export type MainWall = { x: R2; z: R2; kind: "masonry" | "stud" | "concrete" };
+// cmu: 3D block in running bond on both faces (CMU_BLOCK)
+export type MainWall = { x: R2; z: R2; kind: "masonry" | "stud" | "concrete" | "cmu" };
 // a door in a wall: `plane` is the wall's centerline (x for a wall running
 // along z, z for one along x), `span` the opening along the wall, `t` the wall
 // thickness; the leaf is shown closed, a header fills over it to the ceiling
-export type MainDoor = { tag: string; along: "x" | "z"; plane: number; span: R2; t: number; header?: boolean; kind?: MainWall["kind"] };
+// sill: the door's bottom above the floor (a door off a raised platform)
+export type MainDoor = { tag: string; along: "x" | "z"; plane: number; span: R2; t: number; header?: boolean; kind?: MainWall["kind"]; sill?: number };
 // a plumbing fixture against a wall: `at` on the wall's face, `back` toward the wall
 export type MainFixture = { at: XZ; back: XZ };
 // a straight flight; `rail` puts a guard on side[0] or side[1] (between switchbacks)
-export type MainFlight = { along: "x" | "z"; from: number; to: number; side: R2; y: R2; rail?: 0 | 1 };
+// the ST1-3 stair's turn (its landing's west edge) and its top at Level 2
+// (Collin 2026-12-08, measured on 1/A101 and 1/A102)
+export const ST13 = { turn: 114.0, top: 108.3 };
+// Stairwell 3's railing (the ST1-3 stair, Level 1 to 2, and the Level 2
+// platform's guard round its opening; Collin 2026-12-10: "the same gray rail
+// ... surface mounted to the concrete stairs and landings and connect as it
+// turns corners"): Stair 1's gray tube guard (STAIR1_RAIL, TUBE_GUARD), one
+// continuous run up the inside edge of the first flight, round the turn on
+// the landing, up the second flight and 12" on at the top (Stair3Rail.tsx).
+// Each post stands on a tread or the landing on a welded base plate held by
+// four anchor bolts; a wall handrail on brackets runs up the masonry beside
+// the second flight.
+export const STAIR3_RAIL = {
+  color: STAIR1_RAIL.color,
+  inset: 3 / 12, // post centers in from the flight's or platform's edge
+  // the treads (counted from each flight's foot) a post stands on, mid-tread
+  postTreads: { up: [0, 4, 8], back: [2, 6] },
+  topExt: 1.0, // level on past the top riser (12")
+  plate: { w: 5 / 12, t: 0.5 / 12 }, // square base plate
+  // four anchors on a 3-1/2" square: 1/2" rods, 3/4" hex nuts on 1" washers
+  bolt: { d: 0.5 / 12, at: 1.75 / 12, nut: 0.75 / 12, nutH: 0.375 / 12, washer: 1.0 / 12, washerT: 0.125 / 12, stick: 0.3 / 12 },
+  weld: 0.2 / 12, // the fillet bead round each post's foot
+  // the wall handrail: 1-1/2" round, 35" over the nosings, 1-1/2" off the
+  // wall, returned into it at both ends; brackets at 4'-0" at most, each on a
+  // round wall flange with three screws
+  wall: { d: 1.5 / 12, h: 35 / 12, clear: 1.5 / 12, bracketEvery: 4, flange: 2.75 / 12, flangeT: 0.25 / 12, arm: 0.5 / 12, drop: 2.5 / 12 },
+};
+// (railColor: the rail is a TubeGuard tube railing in that color instead)
+export type MainFlight = { along: "x" | "z"; from: number; to: number; side: R2; y: R2; rail?: 0 | 1; railColor?: string };
 export const MAIN_L1 = {
   // the outside walls' inside face, in from the wall line: the old core stays
   // as this lining (as WING_INTERIOR.lining), the rest of Level 1 is hollow
@@ -543,6 +615,7 @@ export const MAIN_L1 = {
   slab: 10 / 12, // the Level 2 slab
   colors: {
     masonry: "#d6cfc2", // existing walls, painted
+    cmu: "#d6cebc", // a CMU wall's plain faces (door headers): CMU_BLOCK's middle shade
     stud: "#efece3", // new partitions: the asset library Stud Wall's eggshell paint (Collin 2026-12-08)
     concrete: "#c4c1ba", // the new precast walls (elevators, Stair 4)
     column: "#cbc5b8",
@@ -626,6 +699,8 @@ export const MAIN_L1 = {
     { tag: "104A", along: "x", plane: -15.67, span: [77.8, 80.75], t: 0.73 },
     { tag: "104B", along: "z", plane: 88.72, span: [-26.94, -23.7], t: 0.63 },
     { tag: "104C", along: "z", plane: 88.75, span: [-30.6, -27.47], t: 0.5 },
+    // Stair 4 to the wing, through the grid 9 precast wall (GRID9_PRECAST)
+    { tag: "ST4-1B", along: "z", plane: GX.g9 - 0.55, span: [-60.1, -57.0], t: 1.3, header: false },
     { tag: "104D", along: "z", plane: 89.78, span: [-35.0, -32.0], t: 0.56 },
     { tag: "104E", along: "x", plane: -35.35, span: [95.06, 98.4], t: 0.5 },
     { tag: "104F", along: "x", plane: -35.35, span: [103.8, 107.25], t: 0.5 },
@@ -661,22 +736,25 @@ export const MAIN_L1 = {
   stairs: [
     { along: "x", from: 109.3, to: 99.2, side: [-56.0, -52.2], y: [0, 6], rail: 0 }, // Stair 4, up west
     { along: "x", from: 99.2, to: 109.3, side: [-60.9, -56.9], y: [6, 12], rail: 1 }, // Stair 4, up east
-    { along: "x", from: 107.2, to: 115.45, side: [-10.56, -7.28], y: [0, 6], rail: 0 }, // ST1-3 stair, up east
-    { along: "x", from: 115.45, to: 107.2, side: [-13.6, -10.56], y: [6, 12], rail: 1 }, // and back west
+    // the ST1-3 stair (Collin 2026-12-08, 1/A101 and 1/A102): up east to a
+    // landing at x 114, back west to Level 2 at x 108.3; Level 2 builds over
+    // the landing (the raised platform at door 202B, GRID9_L2)
+    { along: "x", from: 107.2, to: ST13.turn, side: [-10.56, -7.28], y: [0, 6] }, // ST1-3 stair, up east (its railing: STAIR3_RAIL)
+    { along: "x", from: ST13.turn, to: ST13.top, side: [-13.6, -10.56], y: [6, 12] }, // and back west
     { along: "x", from: 38.1, to: 52.0, side: [-57.25, -53.6], y: [0, -9.3] }, // cafe, down east
   ] as MainFlight[],
   landings: [
     { x: [95.44, 99.2] as R2, z: [-60.9, -52.2] as R2, y: 6 },
-    { x: [115.45, 117.24] as R2, z: [-13.6, -7.28] as R2, y: 6 },
+    { x: [ST13.turn, 117.24] as R2, z: [-13.6, -7.28] as R2, y: 6 },
   ],
   // floor openings for the stairs (the cafe's in the Level 1 slab, the
   // switchbacks' in the Level 2 slab)
   cafeStairHole: { x: [38.1, 52.0] as R2, z: [-57.25, -53.6] as R2, pit: -9.3, guard: 3.5, guardT: 0.33 },
   l2Holes: [
     { x: [95.44, 109.3] as R2, z: [-61.0, -52.2] as R2 },
-    // the ST1-3 stair: Level 2 keeps a ledge over the landing at door 202B (1/A102)
-    { x: [107.2, 115.45] as R2, z: [-13.6, -7.28] as R2 },
-    { x: [115.45, 117.24] as R2, z: [-13.6, -11.4] as R2 },
+    // the ST1-3 stair: open only over its flight back west (1/A102); Level 2
+    // keeps its floor over the first flight and the landing
+    { x: [ST13.top, ST13.turn] as R2, z: [-13.6, -10.56] as R2 },
     { x: [20.7, 27.6] as R2, z: [-41.5, -37.2] as R2 }, // the shaft, on up through Level 2
   ],
   // the double-walled shaft in the cafe (on Levels 1 and 2, not below)
@@ -712,19 +790,23 @@ export const MAIN_L1 = {
   ],
 };
 
-// Level 1's interior doors per the A910 door schedule (Collin 2026-12-08: "Review
-// the door schedule for the interior door numbers. Determine the door type.
-// Choose the corresponding premade blender objects"). Every Level 1 interior
-// door is type F (flush), single, a painted wood leaf in a painted hollow
-// metal frame: the asset library's "WD Flush Door" (mill_pieces.py,
-// _hm_a910_door(kind="F", wall="stud", leaf_kind="wd")), rebuilt in
-// WdFlushDoor.tsx. `w` is the schedule's nominal width (frame opening,
-// rabbet to rabbet), `frame` F1 (2" head) or F2 (4" head), `rating` the fire
-// rating in minutes where the schedule gives one. The leaf is centred on the
-// measured opening (MAIN_L1.doors span). Handing read from the swing arcs on
-// 1/A100 (Collin 2026-12-08: "Do swings"): `hinge` the span end the hinges are
-// at, `swing` the way the leaf opens (+1 toward +x or +z across its wall).
-export const L1_DOOR_SCHEDULE: Record<string, { w: number; frame: "F1" | "F2"; hinge: 0 | 1; swing: 1 | -1; rating?: number }> = {
+// The main building's interior doors per the A910 door schedule (Collin
+// 2026-12-08: "Review the door schedule for the interior door numbers.
+// Determine the door type. Choose the corresponding premade blender objects";
+// then "Do the rest of the buildings interiors"). Every one is single, in a
+// painted hollow metal frame. Type F (flush) is a painted wood leaf: the asset
+// library's "WD Flush Door" (mill_pieces.py, _hm_a910_door(kind="F",
+// wall="stud", leaf_kind="wd")); type NV (narrow vision, material HM) a painted
+// hollow metal leaf with the narrow lite: its "HM Narrow Lite Door"
+// (kind="NV"). Both rebuilt in WdFlushDoor.tsx. `w` is the schedule's nominal
+// width (frame opening, rabbet to rabbet), `frame` F1 (2" head) or F2 (4"
+// head), `rating` the fire rating in minutes where the schedule gives one. The
+// leaf is centred on the measured opening (the level's doors span). Handing
+// read from the swing arcs on 1/A100, A102, A104 and A106 (Collin 2026-12-08:
+// "Do swings"): `hinge` the span end the hinges are at, `swing` the way the
+// leaf opens (+1 toward +x or +z across its wall).
+export const MAIN_DOOR_SCHEDULE: Record<string, { w: number; frame: "F1" | "F2"; hinge: 0 | 1; swing: 1 | -1; type?: "F" | "NV"; rating?: number }> = {
+  // Level 1 (1/A100)
   "104A": { w: 3, frame: "F2", hinge: 0, swing: 1 },
   "104B": { w: 3, frame: "F2", hinge: 0, swing: -1 },
   "104C": { w: 3, frame: "F2", hinge: 1, swing: -1 },
@@ -737,6 +819,50 @@ export const L1_DOOR_SCHEDULE: Record<string, { w: number; frame: "F1" | "F2"; h
   "105A": { w: 3, frame: "F2", hinge: 1, swing: -1 },
   "ST1-1A": { w: 3.5, frame: "F1", hinge: 0, swing: 1, rating: 90 },
   "ST1-3": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  // Level 2 (1/A102)
+  "202B": { w: 3, frame: "F2", hinge: 1, swing: 1, type: "NV" },
+  "208": { w: 3, frame: "F2", hinge: 0, swing: 1, type: "NV" },
+  "208A": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  "208B": { w: 3, frame: "F2", hinge: 0, swing: -1 },
+  "208C": { w: 3, frame: "F2", hinge: 1, swing: -1 },
+  "208F": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "208G": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  "208H": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "208J": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "208K": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "208L": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "251": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "252": { w: 3, frame: "F2", hinge: 1, swing: -1 },
+  "ST1-2": { w: 3.5, frame: "F1", hinge: 1, swing: 1, type: "NV", rating: 90 },
+  "ST4-2": { w: 3, frame: "F2", hinge: 1, swing: -1, rating: 90 },
+  "ST4-1B": { w: 3, frame: "F2", hinge: 0, swing: 1 }, // swings into the wing
+  // Level 3 (2/A102)
+  "305B": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  "310": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  "315C": { w: 3, frame: "F2", hinge: 0, swing: -1 },
+  "ST1-3A": { w: 3, frame: "F2", hinge: 1, swing: 1, type: "NV", rating: 90 },
+  "ST1-3B": { w: 3, frame: "F2", hinge: 1, swing: 1, type: "NV", rating: 90 },
+  "ST4-3A": { w: 3, frame: "F2", hinge: 1, swing: -1, type: "NV", rating: 90 },
+  // Level 4 (1/A104)
+  "ST1-4": { w: 3, frame: "F2", hinge: 1, swing: 1, type: "NV", rating: 90 },
+  "ST1-4B": { w: 3, frame: "F2", hinge: 1, swing: 1, type: "NV", rating: 90 },
+  "ST4-4": { w: 3, frame: "F2", hinge: 1, swing: -1, rating: 90 },
+  "ST5-4": { w: 3, frame: "F2", hinge: 0, swing: 1, type: "NV", rating: 90 },
+  // Level 5 (2/A104)
+  "520": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "521": { w: 3, frame: "F2", hinge: 0, swing: 1 },
+  "522": { w: 3, frame: "F2", hinge: 1, swing: 1 },
+  "523": { w: 3, frame: "F2", hinge: 0, swing: -1 },
+  "524": { w: 3, frame: "F2", hinge: 1, swing: -1 },
+  "525": { w: 3, frame: "F2", hinge: 0, swing: -1 },
+  "550": { w: 3.5, frame: "F1", hinge: 1, swing: -1, rating: 45 },
+  "ST5-5": { w: 3, frame: "F2", hinge: 0, swing: -1, type: "NV", rating: 90 },
+  // Level 5.5 (1/A106)
+  "550-M": { w: 3, frame: "F2", hinge: 1, swing: -1 },
+  "ST5-5.5": { w: 3, frame: "F2", hinge: 0, swing: -1, type: "NV", rating: 90 },
+  // Level E6 (2/A106)
+  "650": { w: 3.5, frame: "F1", hinge: 1, swing: -1, rating: 45 },
+  "ST5-6": { w: 3, frame: "F2", hinge: 1, swing: -1, type: "NV", rating: 90 },
 };
 // the WD Flush Door's fixed parts (A910 1/A910 and the asset library), in feet
 const INCH = 1 / 12;
@@ -756,9 +882,22 @@ export const WD_FLUSH_DOOR = {
   rose: { d: 3.4375 * INCH, t: 0.25 * INCH, collarR: 1.2 * INCH, collarT: 0.4 * INCH },
   colors: { frame: "#3b3e42", chrome: "#b9bcbf", woodLight: "#c2935f", woodDark: "#6e4526" },
 };
-// Level 1's outside walls inside: exposed brick (L1ExposedBrick.tsx; Collin
-// 2026-12-08: "Exposed brick", not the A601 plaster)
-export const L1_EXPOSED_BRICK = {
+// type NV's narrow lite (A910 NV; the asset library's HM Narrow Lite Door): 4 x
+// 32" glass in a 7" wide steel vision kit 5" from the lock edge, the bottom of
+// the glazing 43" up; the kit's bezel stands 3/16" proud on both faces and
+// returns in to 1/4" glass centred in the leaf, cut 1/4" inside the kit
+export const HM_NARROW_LITE = {
+  glass: { w: 4 * INCH, h: 32 * INCH, t: 0.25 * INCH, color: "#bcd3d6", opacity: 0.35 },
+  lockEdge: 5 * INCH,
+  bottom: 43 * INCH,
+  bezel: 1.5 * INCH,
+  proud: (3 / 16) * INCH,
+  inset: 0.25 * INCH,
+};
+// The main building's outside walls inside, every level: exposed brick
+// (MainExposedBrick.tsx; Collin 2026-12-08: "Exposed brick", not the A601
+// plaster)
+export const MAIN_EXPOSED_BRICK = {
   proud: TAN_BRICK_PROUD, // the brick face stands this far off the old core's face
   seed: 811,
   rowlock: 0.3, // the sill rowlock's height (a brick's width, on edge)
@@ -795,6 +934,85 @@ export const TOWER_TERRACE = { x0: 94.4, z1: -46.1, lining: 1.2 };
 const inTerrace = (c: { x: R2; z: R2 }) => (c.x[0] + c.x[1]) / 2 > TOWER_TERRACE.x0 && (c.z[0] + c.z[1]) / 2 < TOWER_TERRACE.z1;
 const COLUMNS_UP_TOP = () => MAIN_L1.columns.filter((c) => !inTerrace(c));
 export const MAIN_CLEAR_BELOW = MAIN_BUILT_TO - 1; // a sill under it: that level's glass is clear
+// Grid 9 at Level 2, between the main building and the wing (Collin
+// 2026-12-08, from 1/A102 Level 2 and 3/A501): Stair 4's east wall a 12"
+// precast wall; the old walls drawn gray (existing) between it and the two
+// columns, and from the south column to grid B round door 202B, concrete
+// partitions (type C12, 12", A0xx wall types "C CONCRETE PARTITION"); two
+// columns standing proud of grid 9 into the wing on its column rows; and a
+// raised concrete platform each side of door 202B: the wing's with steps up
+// from the north (4 risers), the stairwell's on the ledge over the landing.
+// Measured on the plan at 9 pt/ft: x = 118.59 + (pt.x - 1400) / 9,
+// z = -51.3 + (pt.y - 350) / 9 (page 20); the platform's height on 3/A501.
+// The thin hatched wall between the two columns stays the old lining.
+// the main NE corner column below the wing roof (PIERS): its width across
+// grid B, and its south face in the wing (PIER.proud 0.3 past grid B)
+export const MAIN_NE_COLUMN_W = 1.8;
+const MAIN_NE_COLUMN_S = GZ.B + 0.3 - MAIN_NE_COLUMN_W;
+// Door 202B (Collin 2026-12-09): in the concrete partition, tight to that
+// column; its frame (a 3'-0" door, 2" jamb faces) far narrower than the wall,
+// so set centered in an opening cut through the wall to the frame's outside.
+// The partition's thickness is unconfirmed (Collin): 1.2' as modeled.
+const DOOR_202B_FRAME = 3 + 2 * (2 / 12);
+export const DOOR_202B_DEPTH = 5.75 / 12; // a standard 5-3/4" HM frame (estimate)
+const DOOR_202B: R2 = [MAIN_NE_COLUMN_S - DOOR_202B_FRAME, MAIN_NE_COLUMN_S];
+export const GRID9_L2 = {
+  face: GX.g9, // the wing side
+  back: GX.g9 - 1.2, // the main side (MAIN_L1.lining)
+  y: [H.l2, H.l3] as R2, // the wing's Level 2 up to its roof
+  // its partitions stop this far under Level 3's floor, not in its plane
+  // (Collin 2026-12-10: they flickered in a band at the Speakeasy wall's foot)
+  topBelow: 0.01,
+  precast: { z: [WING_WEST.z9, -50.7] as R2 },
+  door202B: DOOR_202B,
+  partitions: [
+    { z: [-48.15, -44.0] as R2 }, // Stair 4 to the north column
+    { z: [-27.2, DOOR_202B[0]] as R2 }, // the south column to door 202B
+  ],
+  // door 202B to grid B: the NE corner column, solid; no partition or old
+  // wall in it (Collin 2026-12-09: "This is solid pier")
+  inPier: [DOOR_202B[1], GZ.B] as R2,
+  // (the two columns: the main skeleton's, GRID9_COLUMNS in PIERS)
+  platform: {
+    h: 22 / 12, // 3/A501: ~1'-10" over the slab
+    risers: 4,
+    tread: 1.0,
+    wing: { x: [GX.g9, 123.8] as R2, z: [-13.9, -7.2] as R2, stepsFrom: -17.9 },
+    // the stairwell's (1/A102): over the ST1-3 stair's first flight and its
+    // landing, with 4 risers up east onto it from Level 2's floor
+    stair: [
+      { x: [107.35, GX.g9 - 1.2] as R2, z: [-10.56, -7.28] as R2 },
+      { x: [114.0, GX.g9 - 1.2] as R2, z: [-13.6, -10.56] as R2 },
+    ],
+    stairSteps: { x: [104.4, 107.35] as R2, z: [-10.56, -7.28] as R2 },
+    // a guard round its edge over the flight below
+    guard: [
+      { x: [107.35, 114.0] as R2, z: -10.56 },
+      { x: 114.0, z: [-13.6, -10.56] as R2 },
+    ],
+  },
+};
+// The precast wall on grid 9 (Collin 2026-12-08): one piece from the ground
+// to the tower's parapet top, sectioned and joined with steel plates on site.
+// Stair 4's wall below the wing roof (to z -50.7, as at Level 2), the tower's
+// whole grid 9 face above it; its openings as before. Its back face is the
+// old core's lining face.
+export const GRID9_PRECAST = {
+  back: GX.g9 - 1.2,
+  lowEnd: GRID9_L2.precast.z[1], // its south end below the wing roof
+  step: GRID9_L2.y[1], // where it widens to the tower's face
+  // door ST4-1B, Stair 4 to the wing at Level 1 (1/A101; A910: 3'-0" x
+  // 7'-0"): its opening, the frame's head the wall's
+  doors: [{ z: [-60.1, -57.0] as R2, y: [0, WD_FLUSH_DOOR.height + WD_FLUSH_DOOR.head.F2] as R2 }],
+};
+// the old core's cuts for them (Massing.tsx): they fill the lining themselves
+export const grid9CoreCuts = () => [
+  { x: [GRID9_L2.back - 0.05, GRID9_L2.face + 0.05] as R2, y: GRID9_L2.y, z: GRID9_L2.precast.z },
+  ...GRID9_L2.partitions.map((p) => ({ x: [GRID9_L2.back - 0.05, GRID9_L2.face + 0.05] as R2, y: GRID9_L2.y, z: p.z })),
+  { x: [GRID9_L2.back - 0.05, GRID9_L2.face + 0.05] as R2, y: GRID9_L2.y, z: GRID9_L2.inPier },
+  // door 202B's opening, its head filled by the partition
+  { x: [GRID9_L2.back - 0.05, GRID9_L2.face + 0.05] as R2, y: GRID9_L2.y, z: GRID9_L2.door202B },
+];
 export const MAIN_L2 = {
   columns: MAIN_L1.columns, // the same old columns, on up
   walls: [
@@ -874,8 +1092,9 @@ export const MAIN_L2 = {
     { tag: "208J", along: "z", plane: 107.08, span: [-20.0, -16.9], t: 0.45 },
     { tag: "ST4-2", along: "x", plane: -51.75, span: [114.2, 117.24], t: 0.9, kind: "concrete" },
     { tag: "ST1-2", along: "x", plane: -16.95, span: [71.8, 75.3], t: 0.5, kind: "concrete" },
-    // to the wing, on the lining's face, off the ledge over the stair landing
-    { tag: "202B", along: "z", plane: GX.g9 - 1.2 - 0.08, span: [-11.2, -8.4], t: 0.15, header: false },
+    // to the wing, centered in its opening through the partition, off the
+    // ledge over the stair landing (t: the frame's depth less its wraps)
+    { tag: "202B", along: "z", plane: (GRID9_L2.back + GRID9_L2.face) / 2, span: GRID9_L2.door202B, t: DOOR_202B_DEPTH - 2 * WD_FLUSH_DOOR.wrap, header: false, sill: GRID9_L2.platform.h },
   ] as MainDoor[],
   cased: [
     { tag: "250", along: "z", plane: 76.58, span: [-51.1, -46.1], t: 1.16, kind: "masonry" },
@@ -887,20 +1106,19 @@ export const MAIN_L2 = {
     // only Elevator #1 opens here (#2's south and west sides are solid)
     doors: [{ tag: "ELEV #1", along: "x", plane: -51.9, span: [88.56, 92.47], out: 1 }] as typeof MAIN_L1.elevators.doors,
   },
-  // on up to Level 3: Stair 4 and the ST1-3 stair as on Level 1, and Stair 1
+  // on up to Level 3: Stair 4 as on Level 1 (the ST1-3 stair stops at Level
+  // 2: 1/A102 shows only its platform, 3/A501 no flight above), and Stair 1
   // from door ST1-2 west, then back east (its Level 3 plan shows it arriving)
   stairs: [
-    ...MAIN_L1.stairs.slice(0, 4),
-    { along: "x", from: 71.0, to: 60.5, side: [-15.5, -11.9], y: [0, 6], rail: 1 }, // Stair 1, up west
+    ...MAIN_L1.stairs.slice(0, 2),
+    { along: "x", from: 71.0, to: 60.5, side: [-15.5, -11.9], y: [0, 6], rail: 1, railColor: STAIR1_RAIL.color }, // Stair 1, up west
     { along: "x", from: 60.5, to: 71.0, side: [-11.9, -8.3], y: [6, 12] }, // and back east
   ] as MainFlight[],
-  landings: [...MAIN_L1.landings, { x: [57.2, 60.5] as R2, z: [-15.5, -8.3] as R2, y: 6 }],
+  landings: [MAIN_L1.landings[0], { x: [57.2, 60.5] as R2, z: [-15.5, -8.3] as R2, y: 6 }],
   // the Level 3 slab's openings over them
   l3Holes: [
     { x: [95.44, 109.3] as R2, z: [-61.0, -52.2] as R2 },
-    // the ST1-3 stair (its top, 1/A102 Level 3); the ledge by door 305C in
-    // its NE corner removed (Collin 2026-12-05: a relic)
-    { x: [107.2, 117.24] as R2, z: [-13.6, -7.28] as R2 },
+    // (none over the ST1-3 stair: it stops at Level 2's platform)
     // Stair 1: Level 3 keeps its floor where the next flight starts (x 65.75)
     { x: [57.2, 65.75] as R2, z: [-15.5, -11.9] as R2 },
     { x: [57.2, 71.0] as R2, z: [-11.9, -8.3] as R2 },
@@ -1002,8 +1220,8 @@ export const MAIN_L3 = {
   ],
   // half-wall guards round the stair openings in the Level 3 floor
   guards: [
-    { x: [107.2, 117.24] as R2, z: [-13.9, -13.6] as R2 }, // ST1-3 stair
-    { x: [106.9, 107.2] as R2, z: [-10.56, -7.28] as R2 },
+    // (the ST1-3 stair's two guards removed: the floor is whole there now,
+    // Collin 2026-12-09 "remove the stairwell remnants")
     { x: [65.75, 71.0] as R2, z: [-12.2, -11.9] as R2 }, // Stair 1
   ],
   // the corridor east of Stair 4: a 1:12 ramp up east to a landing at +1'-0"
@@ -1100,16 +1318,39 @@ export const MAIN_L4 = {
 // Level 5 floor; the Level 5.5 slab (161') is its ceiling, open to below over
 // 501 and the middle of 503 (the Level 5.5 plan's "OPEN TO BELOW").
 const L5_N = MAIN_L1.lining - 62 + 0.0; // the north wall's lining face (z)
-// Stair 3's room, the same on Levels 5 and 5.5
-const STAIR3_WALLS: MainWall[] = [
-  { x: [97.3, 117.24], z: [-16.3, -15.7], kind: "stud" },
-  { x: [97.0, 97.6], z: [-16.3, -8.7], kind: "stud" },
+// Stair 3 is the old concrete switchback over the ST1-3 stair, and the
+// demolition plans take it out from Level 3 up (AD102 L3, AD104 L4 + L5: its
+// treads removed, the room's walls, door and east landing kept). So there is
+// no Stair 3 flight here and no hole for it in the Level 4, 5 or 5.5 floors
+// (Collin 2026-12-08: "Follow demolition"; the L5.5 / E6 plans' leftover
+// pieces are existing background in a NO WORK area).
+// Stair 3's room, the same on Levels 5 and 5.5: a CMU enclosure (Collin
+// 2026-12-08: "This stairwell enclosure should be a CMU wall")
+// Placed as A104 Level 5 draws it (Collin 2026-12-08: "match drawing";
+// measured at 9 pt/ft, z off the east wall's inside face -7.28): the long wall
+// z -14.32..-13.68, its door (no tag on the plan, a 3'-0" leaf hinged at the
+// south jamb, swinging out of the room) at x 102.40-105.57 on Level 5 only;
+// the Level 5.5 plan draws the wall unbroken.
+const STAIR3_COLUMN_FACE = -7.7; // the old column's south face (z [-7.7, -5.7])
+const STAIR3_Z: R2 = [-14.32, -13.68];
+const STAIR3_DOOR: R2 = [102.4, 105.57];
+// the short wall on to the column at grid 7 (Collin 2026-12-08: "connect the
+// same CMU wall to the column")
+const STAIR3_SOUTH: MainWall = { x: [97.74, 98.38], z: [STAIR3_Z[0], STAIR3_COLUMN_FACE], kind: "cmu" };
+const STAIR3_WALLS: MainWall[] = [{ x: [97.74, 117.24], z: STAIR3_Z, kind: "cmu" }, STAIR3_SOUTH];
+const STAIR3_WALLS_L5: MainWall[] = [
+  { x: [97.74, STAIR3_DOOR[0]], z: STAIR3_Z, kind: "cmu" },
+  { x: [STAIR3_DOOR[1], 117.24], z: STAIR3_Z, kind: "cmu" },
+  STAIR3_SOUTH,
 ];
-// Stair 5's walls on Levels 5 and 5.5 (its door on the west)
+// Stair 5's walls on Levels 5 and 5.5: its door (ST5-5, ST5-5.5) in the
+// south wall by the west corner, as A104 and A106 draw it (Collin 2026-12-08:
+// "Do the rest of the buildings interiors"; it was in the west wall)
+const ST5_UPPER_DOOR: R2 = [47.9, 50.9];
 const STAIR5_UPPER_WALLS: MainWall[] = [
-  { x: [47.0, 47.6], z: [-60.9, -55.5], kind: "concrete" },
-  { x: [47.0, 47.6], z: [-51.8, -50.7], kind: "concrete" },
-  { x: [47.6, 67.4], z: [-51.3, -50.7], kind: "concrete" },
+  { x: [47.0, 47.6], z: [-60.9, -50.7], kind: "concrete" },
+  { x: [47.6, ST5_UPPER_DOOR[0]], z: [-51.3, -50.7], kind: "concrete" },
+  { x: [ST5_UPPER_DOOR[1], 67.4], z: [-51.3, -50.7], kind: "concrete" },
   { x: [66.8, 67.4], z: [-60.9, -51.3], kind: "concrete" },
 ];
 // Room 501 is double height (Level 5.5's "OPEN TO BELOW", Collin 2026-12-04):
@@ -1147,12 +1388,14 @@ export const MAIN_L5 = {
     { x: [36.7, 37.2], z: [-49.9, -43.4], kind: "stud" },
     { x: [37.2, 40.0], z: [-49.6, -49.1], kind: "stud" },
     { x: [43.3, 44.0], z: [-49.6, -43.4], kind: "stud" },
-    // Stair 3's room (the plan's rectangle, open at its south end)
-    ...STAIR3_WALLS,
+    // Stair 3's room (the plan's rectangle, open at its south end), with its door
+    ...STAIR3_WALLS_L5,
   ] as MainWall[],
   doors: [
     { tag: "550", along: "x", plane: -45.0, span: [88.9, 92.5], t: 0.8, kind: "masonry" },
-    { tag: "ST5-5", along: "z", plane: 47.3, span: [-55.5, -51.8], t: 0.6, kind: "concrete" },
+    // Stair 3's room (untagged on A104; "ST3-5" is a model name only)
+    { tag: "ST3-5", along: "x", plane: (STAIR3_Z[0] + STAIR3_Z[1]) / 2, span: STAIR3_DOOR, t: STAIR3_Z[1] - STAIR3_Z[0], kind: "cmu" },
+    { tag: "ST5-5", along: "x", plane: -51.0, span: ST5_UPPER_DOOR, t: 0.6, kind: "concrete" },
     { tag: "523", along: "x", plane: -53.75, span: [18.5, 21.5], t: 0.5 },
     { tag: "524", along: "x", plane: -53.75, span: [31.6, 34.6], t: 0.5 },
     { tag: "525", along: "x", plane: -53.75, span: [39.6, 42.6], t: 0.5 },
@@ -1167,12 +1410,11 @@ export const MAIN_L5 = {
   ] as MainDoor[],
   elevators: MAIN_L2.elevators,
   // up to Level 5.5 (9 ft): Stair 5 east then back west (landing by door
-  // ST5-5.5); Stair 3 east up to its landing; Stair 6 east up to a landing
-  // at the foot of the bay stair (DECK_STAIRS) on up to E6
+  // ST5-5.5); Stair 6 east up to a landing at the foot of the bay stair
+  // (DECK_STAIRS) on up to E6. Stair 3 is demolished (see STAIR3_WALLS).
   stairs: [
     { along: "x", from: 53.3, to: 63.3, side: [-56.0, -51.3], y: [0, 4.5], rail: 0 },
     { along: "x", from: 63.3, to: 53.3, side: [-60.7, -56.2], y: [4.5, 9], rail: 1 },
-    { along: "x", from: 97.6, to: 108.5, side: [-11.5, -8.0], y: [0, 9] },
     { along: "x", from: 44.0, to: 55.9, side: [-10.5, -7.4], y: [0, 9] },
   ] as MainFlight[],
   landings: [{ x: [63.3, 66.8] as R2, z: [-60.7, -51.3] as R2, y: 4.5 }],
@@ -1182,7 +1424,6 @@ export const MAIN_L5 = {
     { x: [17.3, 62.9] as R2, z: [-42.7, -7.3] as R2 }, // open to below; MainInterior notches L5_DOUBLE_HEIGHT out of the outline instead (must stay first)
     { x: [83.4, 109.6] as R2, z: [-38.3, -16.7] as R2 },
     { x: [53.3, 66.8] as R2, z: [-60.7, -51.3] as R2 }, // Stair 5
-    { x: [97.6, 108.5] as R2, z: [-11.5, -8.0] as R2 }, // Stair 3
   ],
   toilets: [
     ...[25.35, 28.75, 45.25].map((x) => ({ at: [x, L5_N] as XZ, back: [0, -1] as XZ })),
@@ -1201,7 +1442,7 @@ export const MAIN_L5 = {
 // all "NO WORK". The Kitchen along the north wall and down between the old
 // masonry at x 63 and grid 5, the Rest. Mezz east of grid 5 round its opening
 // to Level 5 (guarded), Elevators 550-M, Stair 5 on up to E6 (door ST5-5.5),
-// the top of Stair 3, and the landing at the foot of the bay stair. West of
+// Stair 3's (empty) room, and the landing at the foot of the bay stair. West of
 // x 63 the floor is open to Level 5. Local y: 0 is the Level 5.5 floor; the
 // E6 slab (170') over it.
 export const MAIN_L55 = {
@@ -1221,7 +1462,7 @@ export const MAIN_L55 = {
   ] as MainWall[],
   doors: [
     { tag: "550-M", along: "x", plane: -45.0, span: [88.9, 92.5], t: 0.8, kind: "masonry" },
-    { tag: "ST5-5.5", along: "z", plane: 47.3, span: [-55.5, -51.8], t: 0.6, kind: "concrete" },
+    { tag: "ST5-5.5", along: "x", plane: -51.0, span: ST5_UPPER_DOOR, t: 0.6, kind: "concrete" },
   ] as MainDoor[],
   cased: [{ tag: "5.5", along: "z", plane: 76.58, span: [-41.0, -37.0], t: 1.16, kind: "masonry" }] as MainDoor[],
   elevators: MAIN_L2.elevators,
@@ -1238,8 +1479,6 @@ export const MAIN_L55 = {
     { x: [83.1, 109.9] as R2, z: [-16.7, -16.4] as R2 },
     { x: [83.1, 83.4] as R2, z: [-38.3, -16.7] as R2 },
     { x: [109.6, 109.9] as R2, z: [-38.3, -16.7] as R2 },
-    // Stair 3's opening
-    { x: [97.6, 108.5] as R2, z: [-11.8, -11.5] as R2 },
     // Stair 5: the drop past the west landing to the flight below
     { x: [53.3, 53.6] as R2, z: [-56.0, -51.3] as R2 },
   ],
@@ -1530,6 +1769,11 @@ const WING_BAND = 24;
 // wing east wall: outward normal (toward +z, true east)
 const WING_E_DIR = unit([GX.g10, WING_EAST.z10], [GX.g13, WING_EAST.z13]);
 const WING_E_OUT: XZ = [-WING_E_DIR[1], WING_E_DIR[0]];
+// the wing east wall's two piers in line with the light well's sides (A403)
+const WING_E_PIER = { x: [160.4, 181.5] as [number, number], w: 1.6 };
+// z on a wing east pier's inside face at x
+const wingPierInnerZ = (px: number, x: number) =>
+  wingEastZ(px) + (PIER.proud - WING_E_PIER.w - (x - px) * WING_E_OUT[0]) / WING_E_OUT[1];
 
 // the NW corner column's plan extent (see PIERS)
 export const NW_CORNER_COLUMN = {
@@ -1538,6 +1782,10 @@ export const NW_CORNER_COLUMN = {
 };
 // the door and low window on the precast north face (A402, z -46.4 to -55.0 on
 // the sheet) move west to clear that column's west edge
+// the main skeleton's two columns on grid 9 (the NW corner column, the z
+// -26.1 one), along it: below the wing roof as above (PIERS)
+export const GRID9_COLUMN_OUT = 2.04; // below the wing roof (1/A102)
+export const GRID9_COLUMNS: R2[] = [NW_CORNER_COLUMN.z, [-26.1 - 1, -26.1 + 1]];
 export const NORTH_DOOR_SHIFT = { z: [PRECAST_TOWER.z[1], -56.0] as [number, number], by: 0.4 };
 export const PIERS: Pier[] = [
   // ---- main block corners
@@ -1548,7 +1796,7 @@ export const PIERS: Pier[] = [
   cornerPier("main NE corner, above wing roof", [GX.g9, GZ.B], [-1, 0], [0, -1], 1.5, H.l3, EAST_EDGE_UNDERSIDE),
   // below the wing roof the same column carries on down the east face to the
   // ground, same width and face as above (Collin 2026-11-27)
-  wallPier("main NE corner, below wing roof", [GX.g9 - 0.6, GZ.B], [0, 1], 1.8, FINISH_GRADE, H.l3),
+  wallPier("main NE corner, below wing roof", [GX.g9 - 0.6, GZ.B], [0, 1], MAIN_NE_COLUMN_W, FINISH_GRADE, H.l3),
   // ---- main east (A403): grids 3, 4, 7
   // grid 7 stops at the 170' roofline under the sheds (Collin 2026-11-26);
   // grids 3 and 4 under the South Deck's roof edge (Collin 2026-11-27)
@@ -1567,6 +1815,22 @@ export const PIERS: Pier[] = [
   ),
   // ---- main north above the wing roof (A402 right)
   wallPier("main north z -26.1", [GX.g9, -26.1], [1, 0], 2, H.l3, NORTH_BAND.bottom),
+  // below the wing roof the main skeleton's grid 9 columns carry on down
+  // through the wing to below grade, same width and face as above (Collin
+  // 2026-12-08: the main block is one concrete skeleton, the wing perhaps
+  // added after), standing 2'-0" out from grid 9 into the wing as 1/A102
+  // draws them; back to the old core's lining face
+  ...GRID9_COLUMNS.map((z, i) => ({
+    name: `main north grid 9 column ${i}, below wing roof`,
+    y0: FINISH_GRADE,
+    top: H.l3,
+    poly: [
+      [GX.g9 + GRID9_COLUMN_OUT, z[0]],
+      [GX.g9 + GRID9_COLUMN_OUT, z[1]],
+      [GX.g9 - 1.2, z[1]],
+      [GX.g9 - 1.2, z[0]],
+    ] as XZ[],
+  })),
   // NW corner: ONE column, from the wing roof up to the roof edge. It wraps the
   // grid -45.1 pier on the north face and the north block's NW corner column
   // above the precast roof; its west edge (z -46.6) runs down the New Precast
@@ -1608,8 +1872,8 @@ export const PIERS: Pier[] = [
   // ---- wing east (A403 right): NE corner, two on the wall (they line up with
   // the light well walls), the grid 10 corner
   cornerPier("wing NE corner", [GX.g13, WING_EAST.z13], [-WING_E_DIR[0], -WING_E_DIR[1]], [0, -1], 1.6, FINISH_GRADE, WING_BAND),
-  ...[160.4, 181.5].map((x) =>
-    wallPier(`wing east x ${x}`, [x, wingEastZ(x)], WING_E_OUT, 1.6, FINISH_GRADE, WING_BAND),
+  ...WING_E_PIER.x.map((x) =>
+    wallPier(`wing east x ${x}`, [x, wingEastZ(x)], WING_E_OUT, WING_E_PIER.w, FINISH_GRADE, WING_BAND),
   ),
   cornerPier("wing east grid 10 corner", [GX.g10, WING_EAST.z10], WING_E_DIR, [0, -1], 1.6, FINISH_GRADE, WING_BAND),
 ];
@@ -2020,6 +2284,26 @@ export const FRAME_L2_OPEN = (() => {
   };
 })();
 // Two round "silo" rings on the ring platform (A140 circles at grid 1-2, C/D)
+// ---- Overhead doors: every one per 4/A640 ---------------------------------
+// Collin 2026-12-08: "Overhead doors will always have this detail. Therefore,
+// its position is always determined by the interior side of a shell wall. The
+// angle or trim to cover the jamb will be variable in depth, depending on wall
+// type." From the outside in: a 3/8" steel angle casing lining the masonry
+// return (a short leg on the face), stopping 1/2" short of the steel jamb; the
+// steel jamb (HSS, measured 5" x 2-1/2" on 4/A640 at 3" = 1'-0") on the wall's
+// inside face, its opening-side face flush with the casing; the door's track
+// reverse-angle mounted on it; the sectional door behind, overlapping the
+// clear opening 1" each side. Rough opening = clear + 2 x 3/8" (note 3).
+export const OHD_DETAIL = {
+  casing: { t: 0.375 / 12, leg: 0.28, short: 0.5 / 12 }, // plate, leg on the face, short of the jamb
+  jambTube: { w: 5 / 12, d: 2.5 / 12 }, // across the wall face, out from it
+  door: { back: 0.07, t: 0.18, overlap: 1 / 12, section: 1.83, frame: 0.17, bottomRail: 1.5 }, // back: gap behind the tube (track)
+};
+// the main building's shell walls' inside face, out from the wall line (the
+// old core's lining and its exposed brick): every main-wall overhead door's
+// jamb stands on it
+export const OHD_MAIN_INNER = -(MAIN_L1.lining + MAIN_EXPOSED_BRICK.proud);
+
 // ---- East overhead-door bay, grid 3-4 -------------------------------------
 // Between the grid-3 and grid-4 piers on the east face the wall is rebuilt as
 // 3D tan brick, 12" thick (three wythes, 4/A640), with glazed overhead doors
@@ -2045,9 +2329,8 @@ export const EAST_DOOR_BAY = {
   y: [0, DECK_EDGE_UNDERSIDE] as [number, number], // Level 1 to the deck edge
   wall: 1.0, // 12": three wythes of brick
   brickSeed: 47,
-  casing: { t: 0.03, leg: 0.28 }, // 3/8" plate, ~3 3/8" leg on the face
-  jambTube: { w: 0.28, d: 0.17 }, // HSS jamb + head behind the wall, face flush with the casing
-  door: { back: 0.07, t: 0.18, overlap: 1 / 12, section: 1.83, frame: 0.17, bottomRail: 1.5 }, // back: gap behind the tube (track)
+  // casing, jamb tube and door: OHD_DETAIL (4/A640), the tube on the inside
+  // face of the bay's exposed brick (EAST_DOOR_INNER_FACE)
   // channel runs 4" past the casing leg each side (Collin 2026-11-27)
   header: { h: 0.83, proud: 0.22, plate: 0.035, past: 4 / 12, boltPitch: 16 / 12 }, // C10 channel
   guard: { h: 3.5, set: 0.23, tube: 2 / 12, postMax: 4, bottomRail: 0.19, cablePitch: 3 / 12, cable: 0.025 },
@@ -2166,6 +2449,28 @@ export const SPEAKEASY_WALL = {
   pocketDepth: 4, // dark void behind the opening
   seed: 11,
 };
+// The asset library's Concrete-Brick wall type (3d-asset-library
+// Walls/Brick/Concrete-Brick): the 3D tan brick outside, a 3/8" mortar bed,
+// 10" of smooth concrete on the room side. Tried first on the Speakeasy's
+// grid 9 wall under W12, door to door-jamb and pier to pier (Collin
+// 2026-12-09: "start small"; likely the main building's most common wall)
+export const CONCRETE_BRICK = {
+  concrete: 10 / 12,
+  bed: 0.375 / 12,
+  brick: TAN_BRICK.depth,
+  // how far under the door's sill (the wing roof) the wall starts: down
+  // through the Level 3 floor's top
+  below: 0.1,
+  // and the opening's pocket a hair lower still, so the masonry core's top
+  // under it sits below the floor's top, not in its plane (Collin 2026-12-10:
+  // the two flickered in a band at the wall's foot)
+  sink: 0.02,
+  // the concrete in the bottom of a door's opening, under the floor's top
+  sillBelow: 0.003,
+  // the windows whose wall below is Concrete-Brick (wall, tag)
+  windows: [{ wall: "N", tag: "W12" }] as { wall: string; tag: string }[],
+};
+export const isConcreteBrickBay = (w: { wall: string; tag: string }) => CONCRETE_BRICK.windows.some((c) => c.wall === w.wall && c.tag === w.tag);
 export const speakeasyWallZ = () => {
   const w = SPEAKEASY_WALL;
   return { zE: w.pierZ[0] - w.pierHalf, zW: w.pierZ[1] + w.pierHalf };
@@ -2201,6 +2506,16 @@ export const LIGHT_WELL_POLY: XZ[] = [
 export const TREE_BOX_CL = {
   z: LIGHT_WELL.z0 - WING_INTERIOR.corner / 2,
   x: [LIGHT_WELL.x[0] - WING_INTERIOR.corner / 2, LIGHT_WELL.x[1] + WING_INTERIOR.corner / 2] as [number, number],
+};
+// The glazed sides' openings (W33 grid 11 side, W34 grid 12 side), along z:
+// from the back corner column's face to the wing east pier's inside face. The
+// walls, sill and flashing stop at the piers and the storefront fills the
+// opening, caulked to the piers (Collin 2026-12-09: "The walls should
+// terminate at the piers. including the flashing. The window should fill the
+// opening")
+export const TREE_BOX_SIDE_OPEN: { LS: [number, number]; LN: [number, number] } = {
+  LS: [LIGHT_WELL.z0, wingPierInnerZ(WING_E_PIER.x[0], TREE_BOX_CL.x[0])],
+  LN: [LIGHT_WELL.z0, wingPierInnerZ(WING_E_PIER.x[1], TREE_BOX_CL.x[1])],
 };
 export const TREE_BOX_CL_POLY: XZ[] = [
   [TREE_BOX_CL.x[0], TREE_BOX_CL.z],
@@ -2634,6 +2949,9 @@ export const ROUND_W22 = { d: 35, dlo: 30 };
 export const RAKED_W6 = { angle: 28.61, along: 180.375, end: 26.625 };
 
 const eq = (n: number) => Array.from({ length: n }, () => 1);
+const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
+// a storefront's width (in) filling an opening (ft), a sealant joint each end
+const fillW = (r: [number, number]) => (r[1] - r[0]) * 12 - 2 * OBE_3000XT.joint;
 // W12's lites (in): the door's two lites and the mullion between them make a
 // 36-1/4" opening for a 3'-0" leaf; the other ten share what's left of the
 // 205" inside the SF border, 11 mullions at 2"
@@ -2701,6 +3019,30 @@ export const NORTH_PRECAST_DOORS = {
     { tag: "350", z: [-46.77, -46.77 - (3 + 4 / 12)] as [number, number], hinge: "left" as const },
     { tag: "ST4-3B", z: [-57.40, -57.40 - (3 + 4 / 12)] as [number, number], hinge: "right" as const },
   ],
+};
+// A 3000XT door in its frame (W12; Collin 2026-12-10: "make this window and
+// door system out of 3000XT framing. The threshold will terminate between the
+// door jambs"): stops and weatherstrip on the jambs and head, a geared
+// continuous hinge, a rim exit device inside, a sweep, and an aluminum saddle
+// threshold cut between the jambs on a sill pan. Inches.
+export const XT_DOOR = {
+  stop: { w: 5 / 8, ws: 1 / 8 }, // stop into the opening; pile weatherstrip
+  hinge: { w: 1.5, t: 3 / 16, knuckle: 0.3, finish: "#a9abad" },
+  sweep: 0.75, // the bottom sweep's height on the leaf's room face
+  exit: { y: 38, bar: 1.25, depth: 2.75, head: 7, headH: 3 },
+  // the saddle: fluted top 1/2" over the pan, a 1:2 bevel down to the
+  // concrete floor inside, and a nose past the brick onto the roof
+  threshold: {
+    h: 1 / 2,
+    ramp: 2, // run per inch of rise, inside
+    out: 1.5, // past the wall's face
+    nose: 1 / 4, // the nose's bevel, out and down
+    flute: { pitch: 1 / 4, d: 1 / 32 },
+    screws: { every: 12, d: 5 / 16, rows: [0.3, 0.75] }, // rows: across the top, from the room side
+    color: "#bfc1c3", // mill aluminum
+  },
+  pan: { t: 1 / 16, drip: 3 / 8, dam: 1, color: "#9c9fa2" }, // stainless sill pan, end dams
+  seal: "#3c3c3e",
 };
 export const STOREFRONT_DOOR = {
   leafT: 1.75 / 12,
@@ -2858,6 +3200,74 @@ export const WEST_L3 = {
   ] as [number, number][],
 };
 
+// Wall type PM (A601): metal panel with steel stud back-up, non-bearing; PM4
+// (3 5/8" studs) is the one the 040 details use: panel and its support, 3"
+// mineral wool, air & water barrier, 5/8" exterior gypsum, 3 5/8" studs, 5/8"
+// gypsum board inside (Collin 2026-12-09: the corrugated infill beside the
+// overhead doors is "type PM")
+export const PM4 = { depth: 9.375 / 12, gyp: 0.625 / 12, color: STUD_WALL.paint };
+// The four overhead doors with PM beside them (Collin 2026-12-09, "Follow the
+// plans"): 1/A101 and 1/A102 draw the masonry there and the PM the same depth,
+// about 10" from the outside face, the door right behind them. So across each
+// bay, from the door's floor to just over its head, the wall's inside face is
+// this far in from its outside face (the old core's lining cut back to it),
+// the PM's gypsum on it, and the door's steel jamb stands on it (4/A640)
+export const PM_BAY_DEPTH = 10 / 12;
+// piers: whether each end of the bay is a concrete column, solid to the
+// building's full wall depth: its side shows as the column there, not brick
+// (Collin 2026-12-09: "This is a solid pier")
+export type PmBay = { name: string; wall: "W" | "S"; u: R2; y: R2; pm: { u: R2; y: R2 }[]; piers: [boolean, boolean] };
+const OVER_HEAD = 0.6; // the recess runs this far over the door's head (casing and steel head)
+export const PM_BAYS: PmBay[] = [
+  {
+    name: "106G, west grid 1-3, Level 1",
+    wall: "W",
+    u: WEST_L1.bay13,
+    y: [0, WEST_L1.head + OVER_HEAD],
+    pm: WEST_L1.corrugated.map((u) => ({ u, y: [WEST_L1.sillTop, WEST_L1.head] as R2 })),
+    piers: [true, true],
+  },
+  {
+    name: "west grid 1-3, Level 3",
+    wall: "W",
+    u: WEST_L1.bay13,
+    y: [WEST_L3.ohd.y[0], WEST_L3.head + OVER_HEAD],
+    pm: WEST_L3.corrugated.map((u) => ({ u, y: [WEST_L3.sillTop, WEST_L3.head] as R2 })),
+    piers: [true, true],
+  },
+  {
+    name: "106F, south grid K-G, Level 1",
+    wall: "S",
+    u: [GZ.K + 2, SOUTH_L1.w15.u - SOUTH_L1.w15.w / 24],
+    y: [0, SOUTH_L1.ohd.y[1] + OVER_HEAD],
+    pm: [{ u: [SOUTH_L1.jamb, SOUTH_L1.w15.u - SOUTH_L1.w15.w / 24], y: [SOUTH_L1.sillTop, SOUTH_L1.ohd.y[1]] }],
+    piers: [true, false], // the SW corner column; W15 at the other end
+  },
+  {
+    name: "south grid K-G, Level 4",
+    wall: "S",
+    u: [GZ.K + 2, SOUTH_L4.col],
+    y: [SOUTH_L4.ohd.y[0], SOUTH_L4.ohd.y[1] + OVER_HEAD],
+    pm: [{ u: [SOUTH_L4.jamb, SOUTH_L4.col], y: [SOUTH_L4.sillTop, SOUTH_L4.ohd.y[1]] }],
+    piers: [true, true],
+  },
+];
+
+// WW22 / WW18 (east face, grids 6-9) line up with WW13 round the corner on
+// the north face (Collin 2026-12-08: "should have the same sill height as the
+// windows around the corner ... The intermediate horizontal should also
+// align"): WW13's sill, its 20-7/8" bottom lite and its 8-1/4" of frame
+// (head, sill and horizontal), the head kept where A403 draws it
+const WW13_LINE = { sill: 42.14, top: 60.875, bottom: 20.875, h: 90 };
+const WW13_FRAME = WW13_LINE.h - (WW13_LINE.top + WW13_LINE.bottom);
+const EAST_WW_HEAD = 49.57;
+const EAST_WW_H = (EAST_WW_HEAD - WW13_LINE.sill) * 12;
+const EAST_WW_LINE = {
+  head: EAST_WW_HEAD,
+  sill: WW13_LINE.sill,
+  h: EAST_WW_H,
+  rows: [EAST_WW_H - WW13_FRAME - WW13_LINE.bottom, WW13_LINE.bottom], // top to bottom
+};
 export const WINDOWS: WindowSpec[] = [
   // ---- true east, main face (sheet 202)
   // grid 2-3
@@ -2872,16 +3282,17 @@ export const WINDOWS: WindowSpec[] = [
   { tag: "W28", wall: "E", u: 63.66, y0: 16.87, w: 137.5, h: 55.5, cols: [46.75, 36, 46.75], rows: [51], sys: "SF", stoneSill: true },
   // grid 6-7
   { tag: "CW4", wall: "E", u: 92.27, y0: 54.37, w: 107, h: 155, cols: [49.75, 49.75], rows: [60.5, 87], sys: "CW" },
-  // WW22 / WW18: the elevation draws one row, the frame sheets two rows and
-  // 101" / 104" tall; the head stays where drawn (49.57), the frame runs down
-  { tag: "WW22", wall: "E", u: 92.27, y0: 49.57 - 101 / 12, w: 108, h: 101, cols: [50.625, 50.625], rows: [60.875, 31.875], sys: "WW" },
+  // WW22 / WW18: the elevation draws one row, the frame sheets two rows; the
+  // head stays where drawn (EAST_WW_LINE.head), the sill and the horizontal
+  // line up with WW13 round the corner (EAST_WW_LINE)
+  { tag: "WW22", wall: "E", u: 92.27, y0: EAST_WW_LINE.sill, w: 108, h: EAST_WW_LINE.h, cols: [50.625, 50.625], rows: EAST_WW_LINE.rows, sys: "WW" },
   // WW16 / WW17 / W12: three rows of near-square lites, not four (Collin
   // 2026-12-05). WW lites 15.17" tall: WW16 6 x 15.13" wide, WW17 12 x 15.69"
   { tag: "WW16", wall: "E", u: 92.3, y0: 30.8, w: 108, h: 56, cols: eq(6), rows: eq(3), sys: "WW" },
   { tag: "W24", wall: "E", u: 92.31, y0: 4.62, w: 107.5, h: 54.5, cols: [50.75, 50.75], rows: [50], sys: "SF", stoneSill: true },
   // grid 7-9
   { tag: "CW5", wall: "E", u: 107.7, y0: 54.37, w: 218, h: 155, cols: [67, 74, 67], rows: [60.5, 87], sys: "CW" },
-  { tag: "WW18", wall: "E", u: 107.7, y0: 49.57 - 104 / 12, w: 214, h: 104, cols: [65.5, 74, 65.5], rows: [63.875, 31.875], sys: "WW" },
+  { tag: "WW18", wall: "E", u: 107.7, y0: EAST_WW_LINE.sill, w: 214, h: EAST_WW_LINE.h, cols: [65.5, 74, 65.5], rows: EAST_WW_LINE.rows, sys: "WW" },
   { tag: "WW17", wall: "E", u: 107.67, y0: 30.8, w: 219, h: 56, cols: eq(12), rows: eq(3), sys: "WW", stoneSill: true },
   { tag: "W25", wall: "E", u: 107.7, y0: 16.87, w: 218.5, h: 54.5, cols: [68.25, 74, 68.25], rows: [50], sys: "SF", stoneSill: true },
   { tag: "W25", wall: "E", u: 107.7, y0: 4.62, w: 218.5, h: 54.5, cols: [68.25, 74, 68.25], rows: [50], sys: "SF", stoneSill: true },
@@ -2901,8 +3312,9 @@ export const WINDOWS: WindowSpec[] = [
   // ---- TreeBox (Collin 2026-11-27): Level 2 glazing boxing in the light
   // well, right under the edges of the roof grate (2/A102); set on the well walls
   { tag: "W32", wall: "LB", u: (LIGHT_WELL.x[0] + LIGHT_WELL.x[1]) / 2, y0: TREEBOX_SILL, w: 232.5, h: TREEBOX_H, cols: eq(4), rows: [1], sys: "SF" },
-  { tag: "W33", wall: "LS", u: (LIGHT_WELL.z0 + wingEastZ(TREE_BOX_CL.x[0]) - 1) / 2, y0: TREEBOX_SILL, w: 139.5, h: TREEBOX_H, cols: eq(2), rows: [1], sys: "SF" },
-  { tag: "W34", wall: "LN", u: (LIGHT_WELL.z0 + wingEastZ(TREE_BOX_CL.x[1]) - 1) / 2, y0: TREEBOX_SILL, w: 55.5, h: TREEBOX_H, cols: [51.5], rows: [1], sys: "SF" },
+  // W33 / W34 fill their openings between the piers, less a sealant joint each end
+  { tag: "W33", wall: "LS", u: mid(TREE_BOX_SIDE_OPEN.LS), y0: TREEBOX_SILL, w: fillW(TREE_BOX_SIDE_OPEN.LS), h: TREEBOX_H, cols: eq(2), rows: [1], sys: "SF" },
+  { tag: "W34", wall: "LN", u: mid(TREE_BOX_SIDE_OPEN.LN), y0: TREEBOX_SILL, w: fillW(TREE_BOX_SIDE_OPEN.LN), h: TREEBOX_H, cols: [fillW(TREE_BOX_SIDE_OPEN.LN) - 4], rows: [1], sys: "SF" },
 
   // ---- true west, main face (sheet 201)
   { tag: "WW3", wall: "W", u: 65.87, y0: 40.25, w: 185, h: 104, cols: [48, 80, 48], rows: [24.875, 70.875], sys: "WW" },
@@ -2996,7 +3408,7 @@ export const WINDOWS: WindowSpec[] = [
   // ---- true north, main face above the wing roof (sheet 200 right)
   ...[-16.385, -35.565].flatMap((u): WindowSpec[] => [
     { tag: "CW2", wall: "N", u, y0: 54.5, w: 209, h: 155, cols: [54, 91, 54], rows: [60.5, 87], sys: "CW" },
-    { tag: "WW13", wall: "N", u, y0: 42.14, w: 210, h: 90, cols: [63.5, 74, 63.5], rows: [60.875, 20.875], sys: "WW" },
+    { tag: "WW13", wall: "N", u, y0: WW13_LINE.sill, w: 210, h: WW13_LINE.h, cols: [63.5, 74, 63.5], rows: [WW13_LINE.top, WW13_LINE.bottom], sys: "WW" },
   ]),
   // W12 (missing from the shop set; Collin 2026-11-30): a door onto the wing
   // roof, its head the lowest horizontal (8'-0" off the roof deck), left hand

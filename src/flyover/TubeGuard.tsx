@@ -31,7 +31,7 @@ export const Tube: React.FC<{ a: V3; b: V3; d?: number; color?: string }> = ({ a
 // (normals na, nb; none = a square cut): two of these with the plane of the
 // corner's bisector meet in a mitered joint (Collin 2026-11-29)
 type N3 = V3 | undefined;
-const MiterTube: React.FC<{ a: V3; b: V3; na?: N3; nb?: N3 }> = ({ a, b, na, nb }) => {
+const MiterTube: React.FC<{ a: V3; b: V3; na?: N3; nb?: N3; color?: string }> = ({ a, b, na, nb, color = G.color }) => {
   const geo = useMemo(() => {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
     const ax = B.clone().sub(A).normalize();
@@ -58,14 +58,14 @@ const MiterTube: React.FC<{ a: V3; b: V3; na?: N3; nb?: N3 }> = ({ a, b, na, nb 
   }, [a, b, na, nb]);
   return (
     <mesh geometry={geo}>
-      <meshLambertMaterial color={G.color} />
+      <meshLambertMaterial color={color} />
     </mesh>
   );
 };
 
 // a flat bar from a to b: G.slat.h tall (in the vertical plane through a-b),
 // G.slat.t thick
-const Bar: React.FC<{ a: V3; b: V3 }> = ({ a, b }) => {
+const Bar: React.FC<{ a: V3; b: V3; color?: string }> = ({ a, b, color = G.color }) => {
   const { m, len } = useMemo(() => {
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
     const x = vb.clone().sub(va);
@@ -79,7 +79,7 @@ const Bar: React.FC<{ a: V3; b: V3 }> = ({ a, b }) => {
   return (
     <mesh matrix={m} matrixAutoUpdate={false}>
       <boxGeometry args={[len, G.slat.h, G.slat.t]} />
-      <meshLambertMaterial color={G.color} />
+      <meshLambertMaterial color={color} />
     </mesh>
   );
 };
@@ -167,7 +167,9 @@ export const TubeGuard: React.FC<{
   foot?: number;
   joinStart?: Join;
   joinEnd?: Join;
-}> = ({ base, h = G.h, posts, postFoot, foot = 0, joinStart, joinEnd }) => {
+  // the steel's color (default: TUBE_GUARD's lifted black)
+  color?: string;
+}> = ({ base, h = G.h, posts, postFoot, foot = 0, joinStart, joinEnd, color = G.color }) => {
   const parts = useMemo(() => {
     const pts = base;
     const topY = h - G.d / 2;
@@ -244,13 +246,13 @@ export const TubeGuard: React.FC<{
   return (
     <group>
       {parts.rails.map(([a, b, na, nb], i) => (
-        <MiterTube key={"r" + i} a={a} b={b} na={na} nb={nb} />
+        <MiterTube key={"r" + i} a={a} b={b} na={na} nb={nb} color={color} />
       ))}
       {parts.postLines.map(([a, b], i) => (
-        <Tube key={"p" + i} a={a} b={b} />
+        <Tube key={"p" + i} a={a} b={b} color={color} />
       ))}
       {parts.slats.map(([a, b], i) => (
-        <Bar key={"s" + i} a={a} b={b} />
+        <Bar key={"s" + i} a={a} b={b} color={color} />
       ))}
     </group>
   );

@@ -10,19 +10,23 @@ import {
   TREE_BOX,
   TREE_BOX_CL,
   TREE_BOX_CL_POLY,
+  TREE_BOX_SIDE_OPEN,
   TREE_BOX_SILL as TS,
   WINDOW_COLORS,
   WING_INTERIOR as WI,
   WING_POLY,
   WING_ROOF,
-  wingEastZ,
-  wingWestZ,
   type XZ,
+  GRID9_L2,
+  GRID9_PRECAST,
+  GRID9_COLUMNS,
+  WING_WEST,
 } from "./plan";
 import { BoxXYZ } from "./Massing";
 import { TW_INNER } from "./wingWalls";
 import { concreteBumpTexture, concreteTexture, sharedConcrete, type ConcreteLook } from "./concrete";
 import { worldUV } from "./uv";
+import { TreeBoxBirch, TreeBoxGrass, TreeBoxShrubs, soilMaterial } from "./TreeBoxPlants";
 
 // The wing's inside, Levels 1 and 2 (WING_INTERIOR, TREE_BOX in plan.ts;
 // Collin 2026-11-29), in place of the old solid core: the floors and slabs,
@@ -61,9 +65,19 @@ const insetPoly = (P: XZ[], inset: number[]): XZ[] => {
 };
 
 // a plan shape extruded from y0 to y1; its top and bottom UVs in feet
+// (a hole is wound against the outline, so its edges face into the opening:
+// three.js only fixes that when it has to turn the outline round itself, and
+// the slab openings' edges faced into the slab, unseen from the opening;
+// Collin 2026-12-08: "the mezz slab is hollow")
 export const prismGeo = (poly: XZ[], y0: number, y1: number, holes: XZ[][] = []) => {
-  const s = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
-  for (const h of holes) s.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));
+  const outer = poly.map(([x, z]) => new THREE.Vector2(x, -z));
+  const s = new THREE.Shape(outer);
+  const cw = THREE.ShapeUtils.isClockWise(outer);
+  for (const h of holes) {
+    const pts = h.map(([x, z]) => new THREE.Vector2(x, -z));
+    if (THREE.ShapeUtils.isClockWise(pts) === cw) pts.reverse();
+    s.holes.push(new THREE.Path(pts));
+  }
   return new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false })
     .rotateX(-Math.PI / 2)
     .translate(0, y0, 0);
@@ -81,7 +95,9 @@ export const Concrete: React.FC<{ geo: THREE.BufferGeometry; look: ConcreteLook 
 // the slabs run to the 2 Wythe Wall's inner face (Collin 2026-12-05: the
 // whole wing is two wythes), and into the main block's lining. WING_POLY's
 // edges: west, north, east, grid 10 return, grid B (grids 9-10), main block.
-const SLAB_POLY = insetPoly(WING_POLY, [TW_INNER, TW_INNER, TW_INNER, TW_INNER, TW_INNER, 0.4]);
+// how far the slabs run into the main block lining (Linings)
+const SLAB_INTO_LINING = 0.4;
+const SLAB_POLY = insetPoly(WING_POLY, [TW_INNER, TW_INNER, TW_INNER, TW_INNER, TW_INNER, SLAB_INTO_LINING]);
 
 const Slabs: React.FC = () => {
   const geos = useMemo(
@@ -160,6 +176,30 @@ const Columns: React.FC = () => {
 // the main block's side, lined full height (its outside face where the old
 // core's was), between the west wall's and grid B's 2 Wythe Wall inner faces;
 // and Level 1's rooms between grids 9 and 10, to grid B's inner face
+// a run less the pieces taken out of it
+const gaps = (run: [number, number], taken: [number, number][]) => {
+  const out: [number, number][] = [];
+  let at = run[0];
+  for (const t of [...taken].sort((a, b) => a[0] - b[0])) {
+    if (t[1] <= at || t[0] >= run[1]) continue;
+    if (t[0] > at) out.push([at, t[0]]);
+    at = t[1];
+  }
+  if (at < run[1]) out.push([at, run[1]]);
+  return out;
+};
+// grid 9's old wall left between the precast, the partitions and the columns
+const GRID9_OLD: [number, number][] = (() => {
+  const G = GRID9_L2;
+  const taken = [G.precast.z, ...G.partitions.map((p) => p.z), G.door202B, G.inPier].sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  let at = WING_WEST.z9;
+  for (const t of taken) {
+    if (t[0] > at + 0.01) out.push([at, t[0]]);
+    at = Math.max(at, t[1]);
+  }
+  return out.filter((r) => r[1] <= GZ.B);
+})();
 const Linings: React.FC = () => {
   const c = WI.wall;
   const top = L3_TOP;
@@ -167,7 +207,23 @@ const Linings: React.FC = () => {
   return (
     <group>
       {/* against the main block */}
-      <BoxXYZ x={[GX.g9, GX.g9 + 0.85]} y={[-WI.floor, top]} z={[wingWestZ(GX.g9 + 0.85) + TW_INNER, zB]} color={c} lineColor="none" />
+      {/* (Level 2 up: grid 9's own walls, GRID9_L2 in MainInterior.tsx, face
+          the wing at the grid line; the old wall shows flush between them) */}
+      {/* (Level 1: the grid 9 precast wall shows bare to the ground, GRID9_PRECAST) */}
+      {/* (and stops at the main skeleton's two grid 9 columns, GRID9_COLUMNS) */}
+      {/* the slabs reach SLAB_INTO_LINING into it: there the lining runs only
+          floor to ceiling, so the slabs' tops and undersides are the only
+          faces (they were one plane with the lining's and flickered; Collin
+          2026-12-09: "search for and repair coplanar issues") */}
+      {gaps([GRID9_PRECAST.lowEnd, zB], GRID9_COLUMNS).map((z, i) => (
+        <group key={"l1" + i}>
+          <BoxXYZ x={[GX.g9, GX.g9 + SLAB_INTO_LINING]} y={[-WI.floor, GRID9_L2.y[0]]} z={z} color={c} lineColor="none" />
+          <BoxXYZ x={[GX.g9 + SLAB_INTO_LINING, GX.g9 + 0.85]} y={[0, L2_BOT]} z={z} color={c} lineColor="none" />
+        </group>
+      ))}
+      {GRID9_OLD.map((z, i) => (
+        <BoxXYZ key={i} x={[GX.g9 - 0.3, GX.g9 + 0.02]} y={[GRID9_L2.y[0], top]} z={z} color={c} lineColor="none" />
+      ))}
       {/* Level 1's rooms */}
       <BoxXYZ x={[GX.g9 + 0.4, WI.rooms.x[1]]} y={[0, L2_BOT]} z={[WI.rooms.z[0], zB]} color={c} lineColor="none" />
     </group>
@@ -203,11 +259,11 @@ const HEADER_U: XZ[] = (() => {
 // corner columns' faces and the shell wall.
 type Side = { along: "x" | "z"; at: number; n: 1 | -1; t: Range };
 const CS2 = WI.corner / 2;
-const SHELL = (x: number) => wingEastZ(x) - 1;
 const SIDES: Side[] = [
   { along: "x", at: TREE_BOX_CL.z, n: 1, t: [TREE_BOX_CL.x[0] + CS2, TREE_BOX_CL.x[1] - CS2] },
-  { along: "z", at: TREE_BOX_CL.x[0], n: 1, t: [TREE_BOX_CL.z + CS2, SHELL(TREE_BOX_CL.x[0])] },
-  { along: "z", at: TREE_BOX_CL.x[1], n: -1, t: [TREE_BOX_CL.z + CS2, SHELL(TREE_BOX_CL.x[1])] },
+  // the sides stop at the wing east piers (TREE_BOX_SIDE_OPEN)
+  { along: "z", at: TREE_BOX_CL.x[0], n: 1, t: [TREE_BOX_CL.z + CS2, TREE_BOX_SIDE_OPEN.LS[1]] },
+  { along: "z", at: TREE_BOX_CL.x[1], n: -1, t: [TREE_BOX_CL.z + CS2, TREE_BOX_SIDE_OPEN.LN[1]] },
 ];
 // a section (inches, y from the concrete's top) swept along a side
 const sweep = (side: Side, pts: [number, number][]) => {
@@ -320,16 +376,18 @@ const TreeBox: React.FC = () => {
     }),
     [],
   );
+  // the soil: loam with bark mulch and stones (TREE_BOX.plants.soil)
+  const soilMat = useMemo(() => soilMaterial(), []);
   return (
     <group>
       <Concrete geo={geos.basin} look="basin" />
-      <mesh geometry={geos.soil}>
-        <meshLambertMaterial color={TREE_BOX.soil} />
-      </mesh>
+      <mesh geometry={geos.soil} material={soilMat} />
       <Concrete geo={geos.header} look="basin" />
       <TreeBoxSill />
       <Drain />
       <Tree />
+      <TreeBoxShrubs soilTop={SOIL_TOP} />
+      <TreeBoxGrass soil={SOIL_POLY} soilTop={SOIL_TOP} trunk={[LIGHT_WELL.hole.x, LIGHT_WELL.hole.z]} />
     </group>
   );
 };
@@ -369,27 +427,9 @@ const Drain: React.FC = () => {
   );
 };
 
-// the tree (TREE_BOX.tree): a stand-in, trunk up through the grate's opening,
-// a low-poly canopy over the roof
-const Tree: React.FC = () => {
-  const { trunk, canopy } = TREE_BOX.tree;
-  const { x, z } = LIGHT_WELL.hole;
-  const y0 = SILL - TREE_BOX.soilDown - 0.5;
-  return (
-    <group position={[x, 0, z]}>
-      <mesh position={[0, (y0 + trunk.top) / 2, 0]}>
-        <cylinderGeometry args={[trunk.r1, trunk.r0, trunk.top - y0, 16]} />
-        <meshLambertMaterial color={trunk.color} />
-      </mesh>
-      {canopy.blobs.map(([dx, y, dz, r], i) => (
-        <mesh key={i} position={[dx, y, dz]}>
-          <icosahedronGeometry args={[r, 1]} />
-          <meshLambertMaterial color={canopy.color[i % canopy.color.length]} flatShading />
-        </mesh>
-      ))}
-    </group>
-  );
-};
+// the tree: the library's paper birch, grown to fit (TreeBoxPlants.tsx), its
+// foot on the soil at the grate opening's center
+const Tree: React.FC = () => <TreeBoxBirch at={[LIGHT_WELL.hole.x, SOIL_TOP, LIGHT_WELL.hole.z]} />;
 
 export const WingInterior: React.FC = () => (
   <group name="WingInterior">

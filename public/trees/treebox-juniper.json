@@ -1,0 +1,65 @@
+{
+ "layout": {
+  "pos": {
+   "offset": 0,
+   "length": 38820,
+   "type": "float32"
+  },
+  "normal": {
+   "offset": 155280,
+   "length": 38820,
+   "type": "float32"
+  },
+  "bark": {
+   "offset": 310560,
+   "length": 38820,
+   "type": "float32"
+  },
+  "girth": {
+   "offset": 465840,
+   "length": 12940,
+   "type": "float32"
+  },
+  "index": {
+   "offset": 517600,
+   "length": 60492,
+   "type": "uint32"
+  },
+  "leafPos": {
+   "offset": 759568,
+   "length": 594,
+   "type": "float32"
+  },
+  "leafNormal": {
+   "offset": 761944,
+   "length": 594,
+   "type": "float32"
+  },
+  "leafUv": {
+   "offset": 764320,
+   "length": 396,
+   "type": "float32"
+  },
+  "leaves": {
+   "offset": 765904,
+   "length": 75852,
+   "type": "float32"
+  }
+ },
+ "check": {
+  "branchVerts": 12940,
+  "triangles": 20164,
+  "leaves": 6321,
+  "heightFt": 1.475479006767273,
+  "spreadFt": 5.047647953033447
+ },
+ "fit": {
+  "species": "creeping-juniper",
+  "library": "C:/Users/colli/Videos/3d-asset-library/blender/build",
+  "out": "C:/Users/colli/Videos/graffiti-mill-flyover/public/trees/treebox-juniper",
+  "seed": 79,
+  "height": 0.36576000000000003,
+  "spread": 0.88392,
+  "leafPx": 128
+ }
+}

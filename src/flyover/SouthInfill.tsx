@@ -28,9 +28,10 @@ import {
   WING_ROOF,
   NEW_PRECAST,
   NORTH_PRECAST_DOORS,
+  PM4,
 } from "./plan";
 import { BoxXYZ, C as PALETTE } from "./Massing";
-import { DRAWING_PROUD } from "./windowGeometry";
+import { DRAWING_PROUD, PM_GYP_BOXES } from "./windowGeometry";
 
 // A402 (SOUTH_L1 / SOUTH_L2 / SOUTH_L4 in plan.ts): the corrugated metal
 // infill on its stone sills beside the Level 1 and 4 overhead doors and
@@ -643,5 +644,9 @@ export const SouthInfill: React.FC = () => (
     <EastHMDoor />
     <NorthPrecastDoors />
     <Stair1NorthDoor />
+    {/* type PM's gypsum board inside, in the PM bays (PM_BAYS) */}
+    {PM_GYP_BOXES.map((b, i) => (
+      <BoxXYZ key={"pm" + i} x={b.x} y={b.y} z={b.z} color={PM4.color} lineColor="none" />
+    ))}
   </group>
 );

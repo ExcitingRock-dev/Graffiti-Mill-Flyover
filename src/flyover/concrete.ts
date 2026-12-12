@@ -8,6 +8,10 @@ export const CONCRETE = {
 };
 type Look = {
   base: [number, number, number];
+  // the bump map's fine grain (default 70): lower is a smoother face
+  grain?: number;
+  // how dark the speckle dots are (0-1, default 1)
+  speckleAlpha?: number;
   mottles: number;
   mottleAlpha: number;
   speckles: number;
@@ -46,6 +50,10 @@ export const CONCRETE_LOOKS = {
   // same gray/tan, a calm face with a few streaks, faint blotches, one crack
   // per tile and sparse bug holes. Every column, inside and out, wears it:
   // they are the building's skeleton.
+  // the interior's cast concrete, partitions and stairs (Collin 2026-12-10:
+  // "less speckling in the concrete for interior partitions and stairs"): the
+  // stairs' gray, smooth and calm, a light scatter of faint speckle
+  interior: { base: [198, 195, 188], mottles: 300, mottleAlpha: 0.6, speckles: 260, speckleAlpha: 0.5, grain: 22, seed: 10 },
   precast: {
     base: [188, 180, 164],
     mottles: 420,
@@ -88,7 +96,7 @@ const getCanvas = (look: ConcreteLook) => {
   const grain = bg.createImageData(N, N);
   const grand = rng(c.seed + 100);
   for (let i = 0; i < N * N; i++) {
-    const v = 128 + (grand() - 0.5) * 70;
+    const v = 128 + (grand() - 0.5) * (c.grain ?? 70);
     grain.data[i * 4] = grain.data[i * 4 + 1] = grain.data[i * 4 + 2] = v;
     grain.data[i * 4 + 3] = 255;
   }
@@ -127,11 +135,11 @@ const getCanvas = (look: ConcreteLook) => {
   }
   for (let i = 0; i < c.speckles; i++) {
     const s = rand() < 0.85 ? 1 : 2;
-    g.fillStyle = `rgba(80,78,74,${0.25 + rand() * 0.4})`;
+    g.fillStyle = `rgba(80,78,74,${(0.25 + rand() * 0.4) * (c.speckleAlpha ?? 1)})`;
     wrapped(rand() * N, rand() * N, s, (x, y) => {
       g.fillRect(x, y, s, s);
       // each speckle a small pit
-      bg.fillStyle = "rgba(0,0,0,0.75)";
+      bg.fillStyle = `rgba(0,0,0,${0.75 * (c.speckleAlpha ?? 1)})`;
       bg.fillRect(x, y, s, s);
     });
   }

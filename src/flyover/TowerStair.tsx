@@ -1,9 +1,11 @@
 // Stair 1 inside the tower (TOWER_STAIR; Collin 2026-12-05): a square steel
 // stair around an open well. Each side has a run of steel treads between two
 // C-channel stringers; the corners are landings. Guards are a top rail over a
-// see-through panel on the well side.
+// see-through panel on the well side; up to Level 2 they are gray steel tube
+// railings instead (STAIR1_RAIL).
 import { useMemo } from "react";
-import { STEEL_STAIR, TOWER_STAIR as S, TUBE_GUARD } from "./plan";
+import { STAIR1_RAIL, STEEL_STAIR, TOWER_STAIR as S, TUBE_GUARD } from "./plan";
+import { TubeGuard } from "./TubeGuard";
 
 type R2 = [number, number];
 type Corner = "SW" | "SE" | "NE" | "NW";
@@ -143,9 +145,77 @@ const Guard: React.FC<{ a: [number, number, number]; b: [number, number, number]
   );
 };
 
+// up to Level 2 (both ends at or under STAIR1_RAIL.upTo) the guards are the
+// gray steel tube railing; above, the rail-and-panel guard
+type P3 = [number, number, number];
+const isGray = (a: P3, b: P3) => Math.max(a[1], b[1]) <= STAIR1_RAIL.upTo + 1e-6;
+const StairGuard: React.FC<{ a: P3; b: P3 }> = ({ a, b }) => (isGray(a, b) ? null : <Guard a={a} b={b} />);
+
+// the gray railing's pieces joined up (Collin 2026-12-09: one post at each
+// corner): pieces meeting end to end become one polyline (its rails mitered);
+// where railings still meet at a corner (a landing's level rail and the next
+// run's sloped one, a riser apart), the higher one keeps the post, run down to
+// the lower one's walking line, and the lower one's rails die into it
+type GrayRun = { base: P3[]; posts: number[]; postFoot: number[]; joinStart?: "post"; joinEnd?: "post" };
+const grayRailings = (segs: [P3, P3][]): GrayRun[] => {
+  const same = (p: P3, q: P3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-3;
+  const left = segs.slice();
+  const lines: P3[][] = [];
+  while (left.length) {
+    const line = [...left.shift()!];
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (let k = 0; k < left.length; k++) {
+        const [a, b] = left[k];
+        const end = line[line.length - 1], start = line[0];
+        if (same(a, end)) line.push(b);
+        else if (same(b, end)) line.push(a);
+        else if (same(b, start)) line.unshift(a);
+        else if (same(a, start)) line.unshift(b);
+        else continue;
+        left.splice(k, 1);
+        grew = true;
+        break;
+      }
+    }
+    lines.push(line);
+  }
+  // every vertex is a post, unless another railing's post stands at the
+  // same spot in plan (within 4") and higher, by no more than about a riser
+  const all = lines.flatMap((l, li) => l.map((p, vi) => ({ p, li, vi })));
+  const near = (p: P3, q: P3) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.35 && Math.abs(p[1] - q[1]) < 1;
+  return lines.map((base, li) => {
+    const r: GrayRun = { base, posts: [], postFoot: [] };
+    base.forEach((p, vi) => {
+      const group = all.filter((o) => near(o.p, p));
+      const owner = group.reduce((m, o) => (o.p[1] > m.p[1] + 1e-6 || (Math.abs(o.p[1] - m.p[1]) < 1e-6 && o.li < m.li) ? o : m));
+      if (owner.li === li && owner.vi === vi) {
+        r.posts.push(vi);
+        r.postFoot.push(p[1] - Math.min(...group.map((o) => o.p[1])));
+      } else if (vi === 0) r.joinStart = "post";
+      else if (vi === base.length - 1) r.joinEnd = "post";
+    });
+    return r;
+  });
+};
+
 export const TowerStair: React.FC = () => {
   const { treads, landings, runs, flatGuards } = useMemo(build, []);
   const C = STEEL_STAIR.color;
+  const gray = useMemo(() => {
+    const segs: [P3, P3][] = [];
+    for (const run of runs) {
+      const at = (u: number, y: number): P3 => (run.axis === "x" ? [u, y, run.wellSide] : [run.wellSide, y, u]);
+      const a = at(run.start, run.y0 + run.r);
+      const b = at(run.start + run.dir * (run.n - 1) * t, run.y0 + run.n * run.r);
+      if (isGray(a, b)) segs.push([a, b]);
+    }
+    for (const g of flatGuards) {
+      const a: P3 = [g.from[0], g.y, g.from[1]], b: P3 = [g.to[0], g.y, g.to[1]];
+      if (isGray(a, b)) segs.push([a, b]);
+    }
+    return grayRailings(segs);
+  }, [runs, flatGuards]);
   return (
     <group>
       {treads.map((b, i) => (
@@ -173,12 +243,15 @@ export const TowerStair: React.FC = () => {
             {sides.map((c) => (
               <Member key={c} p={at(a0, ya0 - drop, c)} q={at(b, yb - drop, c)} h={ch.d} w={ch.bf} color={C} />
             ))}
-            <Guard a={at(a, ya, run.wellSide)} b={at(b, yb, run.wellSide)} />
+            <StairGuard a={at(a, ya, run.wellSide)} b={at(b, yb, run.wellSide)} />
           </group>
         );
       })}
       {flatGuards.map((g, i) => (
-        <Guard key={"g" + i} a={[g.from[0], g.y, g.from[1]]} b={[g.to[0], g.y, g.to[1]]} />
+        <StairGuard key={"g" + i} a={[g.from[0], g.y, g.from[1]]} b={[g.to[0], g.y, g.to[1]]} />
+      ))}
+      {gray.map((g, i) => (
+        <TubeGuard key={"gr" + i} {...g} color={STAIR1_RAIL.color} />
       ))}
     </group>
   );

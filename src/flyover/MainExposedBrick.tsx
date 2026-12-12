@@ -1,21 +1,32 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import { H, MAIN, MAIN_L1, TAN_BRICK, L1_EXPOSED_BRICK as X } from "./plan";
+import { MAIN, MAIN_BUILT_TO, PIERS, TAN_BRICK, MAIN_EXPOSED_BRICK as X } from "./plan";
 import { boxesGeometry, rngFrom, tanBrickShade, tanBrickWallBoxes, type Box } from "./TanBrick";
 import { mainCoreOpenings } from "./Massing";
 import type { Box3 } from "./boxes";
+import { PM_PIER_SKINS, RECESS_POCKETS, THROUGH_KEEP, THROUGH_POCKETS } from "./windowGeometry";
 
-// Level 1's outside walls inside the main building, as exposed brick (Collin
+// The main building's outside walls inside, as exposed brick (Collin
 // 2026-12-08: "complete the interior side of the exterior walls"; asked brick
 // or the drawings' plaster, chose "Exposed brick": the old multi-wythe brick
-// (A601 type EXB) cleaned and left bare). The old core stays as the walls'
-// lining (Massing.tsx); every face of it that Level 1's rooms or its window
-// pockets look onto gets 3D tan brick: the inside faces, the openings' jambs
+// (A601 type EXB) cleaned and left bare; first Level 1, then "Do the rest of
+// the buildings interiors", so every level up to the Auger roof slab). The old
+// core stays as the walls' lining (Massing.tsx); every face of it that the
+// rooms or its window pockets look onto gets 3D tan brick, in one bond from
+// the Level 1 floor up (the slabs hide where they meet it): the inside faces, the openings' jambs
 // (the brick returns, cut units at the edges, never a mortar joint), a
 // rowlock on each raised sill and a steel lintel plate under each head.
 
 type Range = [number, number];
-const Y: Range = [0, H.l2 - MAIN_L1.slab]; // Level 1's floor to the Level 2 slab's underside
+const Y: Range = [0, MAIN_BUILT_TO]; // Level 1's floor up to the Auger roof slab
+// the concrete columns (PIERS) are solid: no brick on the core faces inside
+// them, whose ends showed past a column's side where a PM bay cut the wall
+// back (Collin 2026-12-09: "This is a solid pier")
+const PIER_BOXES: Box3[] = PIERS.map((p) => ({
+  x: [Math.min(...p.poly.map((q) => q[0])), Math.max(...p.poly.map((q) => q[0]))],
+  y: [p.y0, p.top],
+  z: [Math.min(...p.poly.map((q) => q[1])), Math.max(...p.poly.map((q) => q[1]))],
+}));
 const EPS = 0.01;
 type Face = { plane: "x" | "z"; at: number; out: 1 | -1; u: Range; y: Range };
 type Rect = { u: Range; y: Range };
@@ -51,12 +62,15 @@ const onFace = (b: Box3, f: { plane: "x" | "z"; at: number; out: 1 | -1 }): Rect
 // there ran out through the window to the outside face (Collin 2026-12-08:
 // the rowlock's ends showed along the outside sill)
 const insideFrame = (p: Box3): Box3 => {
+  if (RECESS_POCKETS.has(p)) return p; // a PM bay's recess: its face is the wall's
+
   const mz = (p.z[0] + p.z[1]) / 2;
   const mx = (p.x[0] + p.x[1]) / 2;
   // which wall it is in: the nearer of the outside walls
   const toZ = Math.min(Math.abs(mz - MAIN.z0), Math.abs(mz - MAIN.z1));
   const toX = Math.min(Math.abs(mx - MAIN.x0), Math.abs(mx - MAIN.x1));
-  const keep = X.behindFrame - X.frameClear;
+  // (an overhead door's pocket runs right through: only the inside face opens)
+  const keep = THROUGH_POCKETS.has(p) ? THROUGH_KEEP : X.behindFrame - X.frameClear;
   if (toZ <= toX) {
     const z: Range = mz < (MAIN.z0 + MAIN.z1) / 2 ? [p.z[1] - keep, p.z[1]] : [p.z[0], p.z[0] + keep];
     return { ...p, z };
@@ -65,7 +79,7 @@ const insideFrame = (p: Box3): Box3 => {
   return { ...p, x };
 };
 
-// the core's faces Level 1 looks onto: vertical faces, and the sills and heads
+// the core's faces the levels look onto: vertical faces, and the sills and heads
 const exposedFaces = () => {
   const { core, hollow, pockets, filled } = mainCoreOpenings();
   const open = [...hollow, ...pockets.map(insideFrame)];
@@ -88,19 +102,20 @@ const exposedFaces = () => {
         const u = ix(self.u, r.u), y = ix(self.y, r.y);
         return u && y ? [{ u, y }] : [];
       });
-      const shut = [...core, ...filled].map((o) => onFace(o, c)).filter((r): r is Rect => !!r);
+      const shut = [...core, ...filled, ...PM_PIER_SKINS, ...PIER_BOXES].map((o) => onFace(o, c)).filter((r): r is Rect => !!r);
       parts = cutAll(parts, shut);
       // overlapping open boxes: keep each bit once
       const kept: Rect[] = [];
       for (const p of parts) kept.push(...cutAll([p], kept));
       for (const p of kept) if (p.u[1] - p.u[0] > 0.05 && p.y[1] - p.y[0] > 0.05) faces.push({ ...c, ...p });
     }
-    // a sill: the box's top, open above, inside Level 1
+    // a sill: the box's top, open above, inside the building
     const up = { x: b.x, z: b.z };
     for (const o of open) {
       const x = ix(up.x, o.x), z = ix(up.z, o.z);
       if (!x || !z) continue;
-      if (b.y[1] > Y[0] + 0.1 && b.y[1] < Y[1] - 0.1 && o.y[0] <= b.y[1] + EPS && o.y[1] > b.y[1] + 0.1) sills.push({ x, z, y: b.y[1] });
+      // (no sill along a PM bay's recess: it starts at the floor)
+      if (!RECESS_POCKETS.has(o) && b.y[1] > Y[0] + 0.1 && b.y[1] < Y[1] - 0.1 && o.y[0] <= b.y[1] + EPS && o.y[1] > b.y[1] + 0.1) sills.push({ x, z, y: b.y[1] });
       if (b.y[0] > Y[0] + 0.1 && b.y[0] < Y[1] - 0.1 && o.y[1] >= b.y[0] - EPS && o.y[0] < b.y[0] - 0.1) heads.push({ x, z, y: b.y[0] });
     }
   }
@@ -132,7 +147,7 @@ const planeWalls = (faces: Face[]) => {
         y,
         holes,
         seed: seed++,
-        // one bond for the whole level: courses from the floor, head joints on a common grid
+        // one bond for the whole building: courses from the Level 1 floor, head joints on a common grid
         origin: { u: 0, y: 0 },
         bedDepth: X.proud + 0.05,
       }),
@@ -171,13 +186,13 @@ const lintels = (heads: { x: Range; z: Range; y: number }[]) => {
   return heads.map<Box>((h) => ({ x: [h.x[0] - g, h.x[1] + g], y: [h.y - X.lintel.t, h.y + 0.01], z: [h.z[0] - g, h.z[1] + g], color: c }));
 };
 
-export const L1ExposedBrick: React.FC = () => {
+export const MainExposedBrick: React.FC = () => {
   const geo = useMemo(() => {
     const { faces, sills, heads } = exposedFaces();
     return boxesGeometry([...planeWalls(faces), ...rowlocks(sills), ...lintels(heads)]);
   }, []);
   return (
-    <mesh geometry={geo} name="L1ExposedBrick">
+    <mesh geometry={geo} name="MainExposedBrick">
       <meshLambertMaterial vertexColors />
     </mesh>
   );

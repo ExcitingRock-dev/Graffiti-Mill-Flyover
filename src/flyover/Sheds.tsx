@@ -190,6 +190,10 @@ export const CorrugatedShed: React.FC<{ v: Volume; vent?: boolean; eastDoor?: bo
   );
 };
 
+// how far a ridge cap runs past the roof sheets at each end: ending flush, its
+// ends and the sheets' ends were one plane and flickered (Collin 2026-12-09:
+// "search for and repair coplanar issues")
+const CAP_RUN = 0.04;
 const ShedX: React.FC<{ v: Volume; vent?: boolean; eastDoor?: boolean }> = ({ v, vent, eastDoor }) => {
   const [X0, X1] = v.x;
   const [ZA, ZB] = v.z;
@@ -370,10 +374,10 @@ const ShedX: React.FC<{ v: Volume; vent?: boolean; eastDoor?: boolean }> = ({ v,
           {mat(r.tex)}
         </mesh>
       ))}
-      {/* ridge cap */}
+      {/* ridge cap, CAP_RUN past the roof sheets at each end */}
       {mono ? null : (
         <mesh position={[(X0 - os + X1 + o.end) / 2, R + T, zm]}>
-          <boxGeometry args={[X1 + o.end - X0 + os, 0.15, 0.6]} />
+          <boxGeometry args={[X1 + o.end - X0 + os + 2 * CAP_RUN, 0.15, 0.6]} />
           <meshLambertMaterial color={(CORRUGATED_LOOKS[look] as Look).cap ?? (look === "existing" ? "#b9b4a8" : "#4a4946")} />
         </mesh>
       )}

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { concreteBumpTexture, concreteTexture } from "./concrete";
 import type { Panel } from "./geometry";
 import { PANELS, PX_PER_FT } from "./geometry";
-import { FINISH_GRADE } from "./plan";
+import { FINISH_GRADE, PIERS } from "./plan";
 
 // The concrete foundation below the facade drawings (Collin 2026-11-28): the
 // drawings stop at DRAWN_GRADE; the finished ground is lower (FINISH_GRADE),
@@ -13,6 +13,15 @@ const DRAWN_GRADE = -1.2; // geometry.ts GRADE
 const PROUD = 0.15; // the drawings' offset (Building.tsx)
 const DEPTH = 1.0; // back into the building
 const EDGE = "#d8d7d1"; // westBand's average, for the ends
+// a band ending inside a concrete column (the drawing runs over its face)
+// stops this far short, so its end isn't one plane with the column's side
+// (they flickered; Collin 2026-12-09: "search for and repair coplanar issues")
+const END_TUCK = 0.05;
+const inPier = (x: number, z: number) =>
+  PIERS.some((p) => {
+    const xs = p.poly.map((q) => q[0]), zs = p.poly.map((q) => q[1]);
+    return Math.min(...xs) < x && x < Math.max(...xs) && Math.min(...zs) < z && z < Math.max(...zs);
+  });
 // outward direction of each face (as Building.tsx)
 const FACE_OUT: Record<Panel["face"], [number, number]> = { east: [0, 1], west: [0, -1], north: [1, 0], south: [-1, 0] };
 
@@ -22,8 +31,13 @@ export const Foundation: React.FC = () => {
     for (const p of PANELS) {
       const yBot = p.y?.[1] ?? (p.l1 - p.sy[1]) / PX_PER_FT;
       if (Math.abs(yBot - DRAWN_GRADE) > 0.05) continue;
-      const [ax, az] = p.a;
-      const [bx, bz] = p.b;
+      let [ax, az] = p.a;
+      let [bx, bz] = p.b;
+      const len0 = Math.hypot(bx - ax, bz - az);
+      const ux = (bx - ax) / len0, uz = (bz - az) / len0;
+      // (only a band running on over the column, not one stopping at its face)
+      if (inPier(ax + ux * 0.1, az + uz * 0.1)) [ax, az] = [ax + ux * END_TUCK, az + uz * END_TUCK];
+      if (inPier(bx - ux * 0.1, bz - uz * 0.1)) [bx, bz] = [bx - ux * END_TUCK, bz - uz * END_TUCK];
       const len = Math.hypot(bx - ax, bz - az);
       let nx = (bz - az) / len;
       let nz = -(bx - ax) / len;

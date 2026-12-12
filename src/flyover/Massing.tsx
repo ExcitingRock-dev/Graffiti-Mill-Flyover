@@ -5,16 +5,16 @@ import { concreteBumpTexture, concreteTexture } from "./concrete";
 import { TanBrickWall, TanBrickWallSpec } from "./TanBrick";
 import { SpeakeasyWall } from "./SpeakeasyWall";
 import { EastDoorBay, EAST_DOOR_BAY_CUT } from "./EastDoorBay";
-import { DRAWING_PROUD, MAIN_CORE_POCKETS, PRECAST_POCKETS } from "./windowGeometry";
+import { DRAWING_PROUD, GRID9_PRECAST_POCKETS, MAIN_CORE_POCKETS, PM_PIER_SKINS, PRECAST_POCKETS } from "./windowGeometry";
 import { Windows } from "./Windows";
 import { splitAround, TubeGuard, type Join, type Rect } from "./TubeGuard";
 import { BrickFacades } from "./BrickFacades";
 import { WestConcrete } from "./WestConcrete";
 import { EntryVestibule } from "./EntryVestibule";
 import { WingInterior } from "./WingInterior";
-import { MainInterior } from "./MainInterior";
+import { MainInterior, mainSlabBoxes } from "./MainInterior";
 import { worldUV } from "./uv";
-import { subtractAll, subtractBox } from "./boxes";
+import { polyBoxes, subtractAll, subtractBox } from "./boxes";
 import { slabOnPan, TowerWall, TOWER_WALL_DEPTH } from "./TowerWall";
 import { corrugatedSheet } from "./corrugated";
 import { FishbowlCurtainWall } from "./FishbowlCurtainWall";
@@ -75,6 +75,8 @@ import {
   ENTRY_INNER_CUT,
   SW_DECK_STEPS,
   EAST_DECK_STEPS,
+  grid9CoreCuts,
+  GRID9_PRECAST,
 } from "./plan";
 
 // ---- Palette (matches tools/colorize.mjs) ----------------------------------
@@ -1071,15 +1073,8 @@ const TowerOpenLevel: React.FC = () => {
           <WeldedTube key={`b${x}`} from={[x - out, yb, zf]} to={[x - out, o.y0 + 0.5, zb]} d={o.brace} ends={["z", "z"]} />,
         ];
       })}
-      {/* back wall: the building's 3D brick (BRICK_FACADES), the door set in
-          its opening */}
-      <BoxXYZ
-        x={o.door.x}
-        y={[o.y0, o.y0 + o.door.h]}
-        z={[z0 - 0.1, z0 + 0.05]}
-        color={C.metal}
-        lineColor={C.lineOnDark}
-      />
+      {/* back wall: the building's 3D brick (BRICK_FACADES), a plain opening
+          through it to the inside (MAIN_CORE_POCKETS; no door, Collin 2026-12-08) */}
       {/* no guard (Collin 2026-12-05) */}
     </group>
   );
@@ -1147,10 +1142,13 @@ const stepWallRecessFloor: Box3 = {
 };
 const deckHatchShaft: Box3 = { x: DECK_HATCH.x, y: [DECK_HATCH.bottom, SOUTH_DECK.y], z: DECK_HATCH.z };
 // the corrugated sheds are hollow skins: no core or roof slab inside them
+// (the core and roof slab run SKIN_LAP on in past a shed's west and north
+// skins: stopping in the skin's plane, their ends and the skin flickered)
+const SKIN_LAP = 0.05;
 const insideSheds: Box3[] = HEAD_HOUSE.filter((v) => v.skin === "corrugated" && v.base < MAIN.top).map((v) => ({
-  x: [v.x[0], v.x[1] + 1],
+  x: [v.x[0] + SKIN_LAP, v.x[1] + 1],
   y: [v.base, MAIN.top + 1],
-  z: [v.z[0], v.z[1] + 1],
+  z: [v.z[0] + SKIN_LAP, v.z[1] + 1],
 }));
 // Levels 1 and 2 are built inside (MainInterior.tsx): the core stays only as
 // the outside walls' lining, MAIN_L1.lining deep, up to MAIN_BUILT_TO (the
@@ -1180,10 +1178,24 @@ const PRECAST_OWN: Box3[] = [
   },
   { x: ELEVATOR.x, y: [ELEVATOR.base, MAIN_BUILT_TO], z: ELEVATOR.z },
 ];
+// solids that own their faces where the core runs into them: the concrete
+// columns and the precast roof edges. The core inside them shared their side
+// and top faces and flickered through (Collin 2026-12-09: "search for and
+// repair coplanar issues")
+const ownSolids = (): Box3[] => [
+  ...PIERS.flatMap((p) => polyBoxes(p.poly, [p.y0, p.top])),
+  ...polyBoxes(eastRoofEdgePoly(), EAST_ROOF_EDGE.y),
+  ...polyBoxes(westRoofEdgePoly(), WEST_ROOF_EDGE.y),
+];
+// the core's outside faces start where the facade brick's back is (the wall
+// line + 0.35): at 0.3 the brick ran 0.05 into the core and their faces met in
+// one plane at every window sill, head and jamb (Collin 2026-12-09: "search
+// for and repair coplanar issues")
+const CORE_INSET = 0.35;
 const mainCorePieces = (): Box3[] => {
   const p = speakeasyPocket();
   return subtractAll(
-    [{ x: [MAIN.x0 + 0.3, MAIN.x1 - 0.3], y: [0, MAIN.top - MAIN_ROOF_SLAB], z: [MAIN.z0 + 0.3, MAIN.z1 - 0.3] }],
+    [{ x: [MAIN.x0 + CORE_INSET, MAIN.x1 - CORE_INSET], y: [0, MAIN.top - MAIN_ROOF_SLAB], z: [MAIN.z0 + CORE_INSET, MAIN.z1 - CORE_INSET] }],
     [
       p,
       aboveTower,
@@ -1197,17 +1209,20 @@ const mainCorePieces = (): Box3[] => {
       ...insideSheds,
       ...MAIN_CORE_POCKETS, // window openings (windowGeometry.ts)
       ...PRECAST_OWN,
+      ...grid9CoreCuts(), // GRID9_L2 (MainInterior.tsx)
+      ...mainSlabBoxes(), // the floor slabs fill their own place in the lining
+      ...ownSolids(),
     ],
   );
 };
-// for the exposed brick inside Level 1's outside walls (L1ExposedBrick.tsx):
+// for the exposed brick inside the main building's outside walls (MainExposedBrick.tsx):
 // the core's pieces, the room it opens onto (the hollow and the window
 // pockets) and the cuts other parts fill themselves
 export const mainCoreOpenings = () => ({
   core: mainCorePieces(),
   hollow: MAIN_HOLLOW,
   pockets: MAIN_CORE_POCKETS,
-  filled: [speakeasyPocket(), EAST_DOOR_BAY_CUT, ENTRY_INNER_CUT, stepWallRecess, ...PRECAST_OWN] as Box3[],
+  filled: [speakeasyPocket(), EAST_DOOR_BAY_CUT, ENTRY_INNER_CUT, stepWallRecess, ...PRECAST_OWN, ...grid9CoreCuts(), ...mainSlabBoxes(), ...ownSolids()] as Box3[],
 });
 const mainRoofSlab = (): Box3[] => {
   const y: [number, number] = [MAIN.top - MAIN_ROOF_SLAB, MAIN.top];
@@ -1455,7 +1470,45 @@ const NewPrecastStructure: React.FC = () => {
   const E = t.z[1]; // the tower's east side, at the shed wall
   const pT = t.parapetT + s;
   const slab = 0.3; // CONCRETE_ROOF thickness: the body stops under it
+  const g9 = GRID9_PRECAST;
+  const B = g9.back; // the grid 9 wall's back face
   const { pieces, tex, edges } = useMemo(() => {
+    // the grid 9 wall: one solid, its outline in (u = -z, y) extruded along +x
+    const outline: [number, number][] = [
+      [W, gr],
+      [g9.lowEnd, gr],
+      [g9.lowEnd, g9.step],
+      [E, g9.step],
+      [E, t.top],
+      [W, t.top],
+    ];
+    const wallShape = new THREE.Shape(outline.map(([z, y]) => new THREE.Vector2(-z, y)));
+    const inside = (z: number, y: number) =>
+      z > W && y > gr && y < t.top && (z < g9.lowEnd || (y > g9.step && z < E));
+    for (const p of [...GRID9_PRECAST_POCKETS, ...g9.doors.map((d) => ({ x: [B, N] as Range, y: d.y, z: d.z }))]) {
+      if (p.x[1] < B || p.x[0] > N) continue;
+      const z0 = Math.max(p.z[0], W + 0.05);
+      const z1 = Math.min(p.z[1], E - 0.05);
+      // over the wing roof (south of Stair 4's wall) the wall starts at its step
+      const y0 = Math.max(p.y[0], z0 > g9.lowEnd ? g9.step + 0.01 : gr + 0.05);
+      const y1 = Math.min(p.y[1], t.top - 0.05);
+      if (z1 <= z0 || y1 <= y0 || !inside((z0 + z1) / 2, (y0 + y1) / 2)) continue;
+      const h = [
+        [z0, y0],
+        [z0, y1],
+        [z1, y1],
+        [z1, y0],
+      ].map(([z, y]) => new THREE.Vector2(-z, y));
+      if (THREE.ShapeUtils.isClockWise(h) === THREE.ShapeUtils.isClockWise(wallShape.getPoints())) h.reverse();
+      wallShape.holes.push(new THREE.Path(h));
+    }
+    const grid9 = new THREE.ExtrudeGeometry(wallShape, { depth: N - B, bevelEnabled: false })
+      .rotateY(Math.PI / 2)
+      .translate(B, 0, 0);
+    const grid9Box: Box3[] = [
+      { x: [B, N], y: [gr - 1, t.top + 1], z: [W - 1, g9.lowEnd] },
+      { x: [B, N], y: [g9.step, t.top + 1], z: [g9.lowEnd - 0.01, E + 1] },
+    ];
     // elevator: profile in (u = -z, y) extruded along +x, moved into place
     const prof = new THREE.Shape(
       (
@@ -1472,27 +1525,27 @@ const NewPrecastStructure: React.FC = () => {
       .translate(e.x[0], 0, 0);
     const geos = [
       // tower body, with the window openings cut in (windowGeometry.ts)
-      ...subtractAll([{ x: [t.x[0], N], y: [gr, t.roof - slab], z: [W, E] }], [...PRECAST_POCKETS, ...MAIN_HOLLOW]).map((b) =>
+      ...subtractAll([{ x: [t.x[0], N], y: [gr, t.roof - slab], z: [W, E] }], [...PRECAST_POCKETS, ...MAIN_HOLLOW, ...grid9Box]).map((b) =>
         boxAt(b.x, b.y, b.z),
       ),
       // the built levels are hollow (MainInterior.tsx): there only the
       // outside walls stay, the elevator shafts are their own block
       ...subtractAll([{ x: e.x, y: [e.base, MAIN_BUILT_TO], z: e.z }], MAIN_HOLLOW).map((b) => boxAt(b.x, b.y, b.z)),
-      boxAt([N - pT, N], [t.roof - slab, t.top], [W, E]), // north parapet
-      boxAt([t.x[0], N - pT], [t.roof - slab, t.top], [W, W + pT]), // west parapet
+      grid9, // the grid 9 wall and its parapet, one piece (GRID9_PRECAST)
+      boxAt([t.x[0], B], [t.roof - slab, t.top], [W, W + pT]), // west parapet
       elev,
     ].map(worldUV);
     const P = (x: number, y: number, z: number) => [x, y, z];
     const seg = (a: number[], b: number[]) => [...a, ...b];
     const lines = [
       seg(P(N, gr, W), P(N, t.top, W)), // NW corner
-      seg(P(N, gr, E), P(N, t.top, E)),
+      seg(P(N, g9.step, E), P(N, t.top, E)),
       seg(P(t.x[0], t.top, W), P(N, t.top, W)), // parapet tops, outer
       seg(P(N, t.top, W), P(N, t.top, E)),
-      seg(P(t.x[0], t.top, W + pT), P(N - pT, t.top, W + pT)), // parapet tops, inner
-      seg(P(N - pT, t.top, W + pT), P(N - pT, t.top, E)),
-      seg(P(t.x[0], t.roof, W + pT), P(N - pT, t.roof, W + pT)), // parapet feet
-      seg(P(N - pT, t.roof, W + pT), P(N - pT, t.roof, E)),
+      seg(P(t.x[0], t.top, W + pT), P(B, t.top, W + pT)), // parapet tops, inner
+      seg(P(B, t.top, W + pT), P(B, t.top, E)),
+      seg(P(t.x[0], t.roof, W + pT), P(B, t.roof, W + pT)), // parapet feet
+      seg(P(B, t.roof, W + pT), P(B, t.roof, E)),
       seg(P(e.x[0], gr, W), P(e.x[0], e.low, W)), // grid 5 edge of the west face
       seg(P(e.x[1], t.top, W), P(e.x[1], e.low, W)), // elevator NW corner above the parapet
       seg(P(e.x[0], e.low, W), P(e.x[1], e.low, W)), // west eave
@@ -1505,7 +1558,7 @@ const NewPrecastStructure: React.FC = () => {
     const eg = new THREE.BufferGeometry();
     eg.setAttribute("position", new THREE.Float32BufferAttribute(lines, 3));
     return { pieces: geos, tex: concreteTexture(), edges: eg };
-  }, [t, e, N, W, E, pT, gr]);
+  }, [t, e, N, W, E, pT, gr, g9, B]);
   return (
     <group>
       {pieces.map((g, i) => (
@@ -1657,6 +1710,17 @@ export const Massing: React.FC = () => (
     {/* concrete wall columns (pilasters), all faces: PIERS in plan.ts */}
     {PIERS.map((p) => (
       <Prism key={p.name} poly={p.poly} y0={p.y0} y1={p.top} color={C.concrete} precast />
+    ))}
+    {/* the columns' sides where a PM bay's recess ends at one (PM_PIER_SKINS) */}
+    {PM_PIER_SKINS.map((b, i) => (
+      <Prism
+        key={"pmPier" + i}
+        poly={[[b.x[0], b.z[0]], [b.x[1], b.z[0]], [b.x[1], b.z[1]], [b.x[0], b.z[1]]]}
+        y0={b.y[0]}
+        y1={b.y[1]}
+        color={C.concrete}
+        precast
+      />
     ))}
     {/* tower walls in 3D, layer by layer (A632), open between Level 3 and
         Level 4 */}

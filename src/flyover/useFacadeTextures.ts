@@ -8,6 +8,7 @@ import {
 import * as THREE from "three";
 import { CUTS } from "./geometry";
 import { BRICK_SHEET_CLEARS, SHEET_FILLS, SHEET_HOLES, SHEET_REPAINTS, SheetHole, SheetName } from "./windowGeometry";
+import { loadTreeBoxPlants } from "./TreeBoxPlants";
 
 export type CutKey = keyof typeof CUTS;
 export type FacadeTextures = Record<CutKey, THREE.Texture>;
@@ -171,7 +172,8 @@ const editCut = (key: CutKey, img: CanvasImageSource & { width: number; height: 
 export const loadFacadeTextures = async (url: (file: string) => string): Promise<FacadeTextures> => {
   const loader = new THREE.ImageLoader();
   const keys = Object.keys(CUTS) as CutKey[];
-  const list = await Promise.all(keys.map((k) => loader.loadAsync(url(CUTS[k].file))));
+  // (the Tree Box plants' files load alongside: TreeBoxPlants.tsx)
+  const [list] = await Promise.all([Promise.all(keys.map((k) => loader.loadAsync(url(CUTS[k].file)))), loadTreeBoxPlants(url)]);
   const out = {} as FacadeTextures;
   list.forEach((img, i) => {
     const t = editCut(keys[i], img);

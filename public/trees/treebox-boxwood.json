@@ -1,0 +1,65 @@
+{
+ "layout": {
+  "pos": {
+   "offset": 0,
+   "length": 34140,
+   "type": "float32"
+  },
+  "normal": {
+   "offset": 136560,
+   "length": 34140,
+   "type": "float32"
+  },
+  "bark": {
+   "offset": 273120,
+   "length": 34140,
+   "type": "float32"
+  },
+  "girth": {
+   "offset": 409680,
+   "length": 11380,
+   "type": "float32"
+  },
+  "index": {
+   "offset": 455200,
+   "length": 53364,
+   "type": "uint32"
+  },
+  "leafPos": {
+   "offset": 668656,
+   "length": 882,
+   "type": "float32"
+  },
+  "leafNormal": {
+   "offset": 672184,
+   "length": 882,
+   "type": "float32"
+  },
+  "leafUv": {
+   "offset": 675712,
+   "length": 588,
+   "type": "float32"
+  },
+  "leaves": {
+   "offset": 678064,
+   "length": 58932,
+   "type": "float32"
+  }
+ },
+ "check": {
+  "branchVerts": 11380,
+  "triangles": 17788,
+  "leaves": 4911,
+  "heightFt": 2.5124192237854004,
+  "spreadFt": 2.5069198608398438
+ },
+ "fit": {
+  "species": "boxwood",
+  "library": "C:/Users/colli/Videos/3d-asset-library/blender/build",
+  "out": "C:/Users/colli/Videos/graffiti-mill-flyover/public/trees/treebox-boxwood",
+  "seed": 41,
+  "height": 0.7315200000000001,
+  "spread": 0.57912,
+  "leafPx": 128
+ }
+}

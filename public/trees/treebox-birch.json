@@ -1,0 +1,85 @@
+{
+ "layout": {
+  "pos": {
+   "offset": 0,
+   "length": 240576,
+   "type": "float32"
+  },
+  "normal": {
+   "offset": 962304,
+   "length": 240576,
+   "type": "float32"
+  },
+  "bark": {
+   "offset": 1924608,
+   "length": 240576,
+   "type": "float32"
+  },
+  "girth": {
+   "offset": 2886912,
+   "length": 80192,
+   "type": "float32"
+  },
+  "index": {
+   "offset": 3207680,
+   "length": 377076,
+   "type": "uint32"
+  },
+  "leafPos": {
+   "offset": 4715984,
+   "length": 162,
+   "type": "float32"
+  },
+  "leafNormal": {
+   "offset": 4716632,
+   "length": 162,
+   "type": "float32"
+  },
+  "leafUv": {
+   "offset": 4717280,
+   "length": 108,
+   "type": "float32"
+  },
+  "leaves": {
+   "offset": 4717712,
+   "length": 647484,
+   "type": "float32"
+  }
+ },
+ "check": {
+  "branchVerts": 80192,
+  "triangles": 125692,
+  "leaves": 53957,
+  "trunkRadiusAtGrateFt": 0.5479971939340976,
+  "holeRadiusFt": 1.0,
+  "lowestBranchFt": 10.737695693969727,
+  "branchVertsNearGuard": 0,
+  "lowestLeafFt": 10.741008758544922,
+  "leavesNearGuard": 0,
+  "heightFt": 41.862667083740234,
+  "spreadFt": 32.8671760559082
+ },
+ "fit": {
+  "library": "C:/Users/colli/Videos/3d-asset-library/blender/build",
+  "out": "C:/Users/colli/Videos/graffiti-mill-flyover/public/trees/treebox-birch",
+  "seed": 11,
+  "height": 12.4968,
+  "spread": 7.315200000000001,
+  "bole": 3.1699200000000003,
+  "trunk": 0.13716,
+  "plumb": 0.25,
+  "grate": 2.509520000000001,
+  "grateClear": 0.5334,
+  "guard": {
+   "n": [
+    0.3116065096989954,
+    -0.9502112307867182
+   ],
+   "d": 1.2693608013573932,
+   "top": 3.8658800000000006
+  },
+  "guardClear": 0.6096,
+  "holeR": 0.3048,
+  "leafPx": 256
+ }
+}

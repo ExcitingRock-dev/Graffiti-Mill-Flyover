@@ -13,6 +13,11 @@
 
 import type { TanBrickWallSpec } from "./TanBrick";
 import {
+  OHD_MAIN_INNER,
+  PM4,
+  PM_BAYS,
+  PM_BAY_DEPTH,
+  type PmBay,
   BRICK_FACADES,
   H,
   HM_DOOR,
@@ -34,6 +39,7 @@ import {
   OBE_3000XT,
   OBE_TCR225,
   TOWER,
+  TOWER_OPEN,
   TOWER_TCR_SILL,
   STAIR1_NORTH_DOOR,
   WEST_CONCRETE,
@@ -49,6 +55,8 @@ import {
   WINDOWS,
   XZ,
   wingEastZ,
+  CONCRETE_BRICK,
+  isConcreteBrickBay,
 } from "./plan";
 
 type Range = [number, number];
@@ -60,7 +68,8 @@ export const FLASH_T = 0.05;
 export const FLASH_LIFT = 0.01;
 // a 3000XT unit built in full (Windows.tsx xtParts): its 1/2" sill receptor
 // sits on the flashing, so the flashing drops 1/2" below the opening
-export const isXtUnit = (w: WindowSpec) => w.sys === "SF" && !w.door && !w.panelRows;
+// (a door in it too: XT_DOOR; Collin 2026-12-10)
+export const isXtUnit = (w: WindowSpec) => w.sys === "SF" && !w.panelRows;
 // how far below the opening the 3D brick stops (ft): under a 3000XT unit,
 // at the flashing's underside, so the flashing and receptor sit on the top
 // course as in 4/A933 (Collin 2026-12-05: the top course ran up through
@@ -322,6 +331,40 @@ export const windowDepths = (w: WindowSpec) => {
 // (main core, New Precast body, tower siding). Only for walls on a grid axis;
 // the wing's core is inset instead (Massing.tsx).
 const POCKET_EXTRA = 0.05; // past the reveals, so the reveal faces win
+// pockets cut right through the lining to the inside (the overhead doors': the
+// door stands inside the wall, 4/A640): the inside brick only opens round them
+export const THROUGH_POCKETS = new WeakSet<Box3>();
+export const THROUGH_KEEP = POCKET_EXTRA + 0.03;
+// The PM bays (PM_BAYS in plan.ts): the core's inside face cut back to
+// PM_BAY_DEPTH from the outside face across each, its new face exposed
+// (MainExposedBrick.tsx keeps these pockets whole)
+export const PM_CORE_D = DRAWING_PROUD - PM_BAY_DEPTH;
+export const pmBayBox = (b: PmBay, u: Range, y: Range, d: Range): Box3 =>
+  b.wall === "W"
+    ? { x: u, y, z: [GZ.K - d[1], GZ.K - d[0]] }
+    : { x: [GX.g2 - d[1], GX.g2 - d[0]], y, z: u };
+export const RECESS_POCKETS = new WeakSet<Box3>();
+const PM_RECESSES = PM_BAYS.map((b) => {
+  const r = pmBayBox(b, b.u, b.y, [OHD_MAIN_INNER - 0.1, PM_CORE_D]);
+  RECESS_POCKETS.add(r);
+  return r;
+});
+// a column's side where a bay ends at one: a skin of the column's concrete
+// over the recess's end, from the bay's inside face back to the building's
+export const PM_PIER_SKINS: Box3[] = PM_BAYS.flatMap((b) =>
+  b.piers.flatMap((p, i) => {
+    if (!p) return [];
+    const e = b.u[i];
+    const u: Range = i === 0 ? [e - 0.01, e + 0.02] : [e - 0.02, e + 0.01];
+    return [pmBayBox(b, u, b.y, [OHD_MAIN_INNER, PM_CORE_D])];
+  }),
+);
+// the PM's gypsum board on each bay's inside face, over the PM's runs
+export const PM_GYP_BOXES = PM_BAYS.flatMap((b) => b.pm.map((p) => pmBayBox(b, p.u, p.y, [PM_CORE_D - PM4.gyp, PM_CORE_D + 0.005])));
+// an overhead door's steel jamb stands on its wall's inside face: in a PM
+// bay the PM's gypsum, else the main walls' exposed brick
+const pmBayOf = (w: WindowSpec) => PM_BAYS.find((b) => b.wall === w.wall && w.u > b.u[0] && w.u < b.u[1] && w.y0 >= b.y[0] - 0.01 && w.y0 < b.y[1]);
+export const ohdInner = (w: WindowSpec) => (pmBayOf(w) ? PM_CORE_D - PM4.gyp : OHD_MAIN_INNER);
 export const windowPocket = (w: WindowSpec): Box3 | null => {
   const wall = WINDOW_WALLS[w.wall];
   if (!wall.pocket) return null;
@@ -331,14 +374,22 @@ export const windowPocket = (w: WindowSpec): Box3 | null => {
   // down to a door's sill (the core's cut wider than the door there, behind
   // the drawing)
   // (in the tower, down past the receptor, the shim joint and the flashing)
-  const y: Range = [(w.door ? w.door.y0 : b.y[0] - towerSillDrop(w)) - POCKET_EXTRA, b.y[1] + POCKET_EXTRA];
-  const d: Range = [dep.back - 0.6, 1.0];
+  // (in a Concrete-Brick bay, down through the floor: ConcreteBrickWalls.tsx
+  // builds the wall under the window, and the old core's last half inch above
+  // the slab had brick laid on its face along the floor; Collin 2026-12-10:
+  // "This is a concrete floor")
+  const y0 = (w.door ? w.door.y0 : b.y[0] - towerSillDrop(w)) - (isConcreteBrickBay(w) ? CONCRETE_BRICK.below + CONCRETE_BRICK.sink : POCKET_EXTRA);
+  const y: Range = [y0, b.y[1] + POCKET_EXTRA];
+  const through = w.tag === "OHD";
+  const d: Range = [through ? ohdInner(w) - POCKET_EXTRA : dep.back - 0.6, 1.0];
   const p = [toWorld(w, a[0], 0, d[0]), toWorld(w, a[1], 0, d[1])];
-  return {
+  const box: Box3 = {
     x: [Math.min(p[0][0], p[1][0]), Math.max(p[0][0], p[1][0])],
     y,
     z: [Math.min(p[0][2], p[1][2]), Math.max(p[0][2], p[1][2])],
   };
+  if (through) THROUGH_POCKETS.add(box);
+  return box;
 };
 const pocketsOn = (walls: WindowWall[]) =>
   WINDOWS.filter((w) => walls.includes(w.wall))
@@ -368,10 +419,20 @@ export const MAIN_CORE_POCKETS = [
   // openings cut it too)
   ...pocketsOn(["E", "W", "WC", "WP", "S", "N", "NP"]),
   ...N_DOOR_POCKETS,
+  ...PM_RECESSES,
   westStorefrontPocket(WEST_L1.door.u, WEST_L1.door.y),
   westStorefrontPocket(WEST_L1_SF.u, WEST_L1_SF.y),
+  // the Fish-Bowl's opening from the building (TOWER_OPEN.door): a plain
+  // opening through to the inside, no door (Collin 2026-12-08)
+  {
+    x: TOWER_OPEN.door.x,
+    y: [TOWER_OPEN.y0, TOWER_OPEN.y0 + TOWER_OPEN.door.h],
+    z: [GZ.B - MAIN_L1.lining - POCKET_EXTRA, GZ.B + 1],
+  } as Box3,
 ];
 export const PRECAST_POCKETS = [...pocketsOn(["WP", "NP"]), ...N_DOOR_POCKETS];
+// the openings in the grid 9 precast wall alone (GRID9_PRECAST, Massing.tsx)
+export const GRID9_PRECAST_POCKETS = [...pocketsOn(["NP"]), ...N_DOOR_POCKETS];
 export const TOWER_POCKETS = [
   ...pocketsOn(["ET", "ST", "NT"]),
   // STAIR1_NORTH_DOOR: cut through the corrugated skin behind its frame

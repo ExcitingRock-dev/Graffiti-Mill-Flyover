@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import { WD_FLUSH_DOOR as D, type MainDoor } from "./plan";
+import { HM_NARROW_LITE as NV, WD_FLUSH_DOOR as D, type MainDoor } from "./plan";
 import { boxesGeometry, type Box } from "./TanBrick";
 
 // The asset library's "WD Flush Door" (3d-asset-library mill_pieces.py,
@@ -11,13 +11,16 @@ import { boxesGeometry, type Box } from "./TanBrick";
 // the front rabbet (shown closed), three 4-1/2" butt hinges (top 5" below the
 // head rabbet, bottom 10" above the floor, one between) and a cylindrical lock
 // with a Rhodes lever on each face (centreline 3'-2" up, 2-3/4" backset).
+// Type NV is the asset library's "HM Narrow Lite Door" (kind="NV") on the same
+// frame and hardware: a painted hollow metal leaf (the frame's dark grey) with
+// the narrow vision lite near the lock edge (HM_NARROW_LITE).
 // Built along the door's wall: u along it, e across it from its centreline
 // (+e is the front, where the leaf and hinges are), y up from the floor.
 
 type Range = [number, number];
 // hinge: the span end the hinges are at; swing: the side the leaf opens to
 // (+1 toward +x or +z), where the leaf, its rabbet and the hinges are
-type Spec = { d: MainDoor; w: number; frame: "F1" | "F2"; hinge: 0 | 1; swing: 1 | -1 };
+type Spec = { d: MainDoor; w: number; frame: "F1" | "F2"; hinge: 0 | 1; swing: 1 | -1; type?: "F" | "NV" };
 
 // the opening (rabbet to rabbet), centred on the measured span
 export const wdDoorOpening = (s: Spec): Range => {
@@ -42,7 +45,44 @@ const place = (s: Spec, u0: Range, y: Range, e0: Range, color: THREE.Color): Box
     : { x: [d.plane + e[0], d.plane + e[1]], y, z: u, color };
 };
 
-// the frame, stop, hinges and lever trim: one vertex-coloured geometry
+// the leaf (shown closed in the front rabbet): along, up, across
+const leafBox = (s: Spec) => {
+  const [x0, x1] = wdDoorOpening(s);
+  const half = s.d.t / 2 + D.wrap;
+  return { u: [x0 + D.gap, x1 - D.gap] as Range, y: [D.under, D.height - D.gap] as Range, e: [half - 1 / 16 / 12 - D.leaf, half - 1 / 16 / 12] as Range };
+};
+// type NV: the vision kit (outside to outside) and the leaf's cut for it
+const narrowLite = (s: Spec) => {
+  const L = leafBox(s);
+  const kw = NV.glass.w + 2 * NV.bezel;
+  const kh = NV.glass.h + 2 * NV.bezel;
+  const k1 = L.u[1] - NV.lockEdge; // the lock edge is at the high-u end
+  const ku: Range = [k1 - kw, k1];
+  const ky: Range = [NV.bottom - NV.bezel, NV.bottom - NV.bezel + kh];
+  const gu: Range = [ku[0] + NV.bezel, ku[1] - NV.bezel];
+  const gy: Range = [ky[0] + NV.bezel, ky[1] - NV.bezel];
+  const cu: Range = [ku[0] + NV.inset, ku[1] - NV.inset];
+  const cy: Range = [ky[0] + NV.inset, ky[1] - NV.inset];
+  return { L, ku, ky, gu, gy, cu, cy };
+};
+// type NV's hollow metal leaf round its cut, and the kit's bezel on both faces
+const nvLeafBoxes = (s: Spec, c: THREE.Color): Box[] => {
+  const { L, ku, ky, gu, gy, cu, cy } = narrowLite(s);
+  const be: Range = [L.e[0] - NV.proud, L.e[1] + NV.proud];
+  return [
+    place(s, [L.u[0], cu[0]], L.y, L.e, c),
+    place(s, [cu[1], L.u[1]], L.y, L.e, c),
+    place(s, cu, [L.y[0], cy[0]], L.e, c),
+    place(s, cu, [cy[1], L.y[1]], L.e, c),
+    place(s, [ku[0], gu[0]], ky, be, c),
+    place(s, [gu[1], ku[1]], ky, be, c),
+    place(s, gu, [ky[0], gy[0]], be, c),
+    place(s, gu, [gy[1], ky[1]], be, c),
+  ];
+};
+
+// the frame, stop, hinges and lever trim (and a type NV leaf): one
+// vertex-coloured geometry
 const metalBoxes = (s: Spec): Box[] => {
   const { d } = s;
   const [x0, x1] = wdDoorOpening(s);
@@ -86,6 +126,7 @@ const metalBoxes = (s: Spec): Box[] => {
     out.push(place(s, [us - L.length, us + 0.05], [L.y - L.h / 2, L.y + L.h / 2], at(L.proj - L.t, L.proj), chrome));
     out.push(place(s, [us - L.length, us - L.length + L.t], [L.y - L.h / 2, L.y + L.h / 2], at(L.proj - L.ret, L.proj - L.t), chrome));
   }
+  if (s.type === "NV") out.push(...nvLeafBoxes(s, frame));
   return out;
 };
 
@@ -123,9 +164,15 @@ const woodTexture = () => {
 export const WdFlushDoor: React.FC<Spec> = (s) => {
   const metal = useMemo(() => boxesGeometry(metalBoxes(s)), [s]);
   const leaf = useMemo(() => {
-    const [x0, x1] = wdDoorOpening(s);
-    const half = s.d.t / 2 + D.wrap;
-    const b = place(s, [x0 + D.gap, x1 - D.gap], [D.under, D.height - D.gap], [half - 1 / 16 / 12 - D.leaf, half - 1 / 16 / 12], new THREE.Color());
+    const L = leafBox(s);
+    const b = s.type === "NV"
+      ? (() => {
+          // the glass, centred in the leaf
+          const n = narrowLite(s);
+          const m = (L.e[0] + L.e[1]) / 2;
+          return place(s, n.cu, n.cy, [m - NV.glass.t / 2, m + NV.glass.t / 2], new THREE.Color());
+        })()
+      : place(s, L.u, L.y, L.e, new THREE.Color());
     return {
       geo: new THREE.BoxGeometry(b.x[1] - b.x[0], b.y[1] - b.y[0], b.z[1] - b.z[0]),
       pos: [(b.x[0] + b.x[1]) / 2, (b.y[0] + b.y[1]) / 2, (b.z[0] + b.z[1]) / 2] as [number, number, number],
@@ -137,7 +184,11 @@ export const WdFlushDoor: React.FC<Spec> = (s) => {
         <meshLambertMaterial vertexColors />
       </mesh>
       <mesh geometry={leaf.geo} position={leaf.pos}>
-        <meshLambertMaterial map={woodTexture()} />
+        {s.type === "NV" ? (
+          <meshLambertMaterial color={NV.glass.color} transparent opacity={NV.glass.opacity} depthWrite={false} />
+        ) : (
+          <meshLambertMaterial map={woodTexture()} />
+        )}
       </mesh>
     </group>
   );
